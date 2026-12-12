@@ -23,7 +23,7 @@ const RichTextEditor = dynamic(() => import('@/components/post/RichTextEditor'),
 
 export default function EditBlog({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, isLoading: isAuthLoading } = useAuth();
   const unwrappedParams = use(params);
   const id = unwrappedParams.id;
   
@@ -50,11 +50,13 @@ export default function EditBlog({ params }: { params: Promise<{ id: string }> }
   const [featuredImage, setFeaturedImage] = useState<File | string | null>(null);
 
   useEffect(() => {
+    if (isAuthLoading) return;
+
     const fetchData = async () => {
       try {
         const [catRes, blogRes] = await Promise.all([
           api.get('/categories'),
-          api.get(`/blogs/${id}`)
+          api.get(`/blogs/${id}/edit`)
         ]);
 
         let list = catRes.data.data || [];
@@ -101,7 +103,7 @@ export default function EditBlog({ params }: { params: Promise<{ id: string }> }
     };
     
     fetchData();
-  }, [id, router, user]);
+  }, [id, router, user, isAuthLoading]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });

@@ -342,7 +342,7 @@ export default function BlogManagement() {
                     </td>
                     <td className="p-4\1align-top">
                       <div className="flex items-center gap-2">
-                        <Link href={`/dashboard/blog/${blog.id}`} className="font-semibold text-[#0f172a] hover:text-[#c20000] transition-colors text-base">
+                        <Link href={`/dashboard/blog/${blog.id}`} prefetch={false} className="font-semibold text-[#0f172a] hover:text-[#c20000] transition-colors text-base">
                           {blog.title}
                         </Link>
                         {blog.status === 'draft' && (
@@ -374,7 +374,7 @@ export default function BlogManagement() {
                       
                       {/* Aksi */}
                       <div className="flex items-center gap-2 mt-2">
-                        <Link href={`/dashboard/blog/${blog.id}`} title="Edit" className="h-9 w-9 inline-flex items-center justify-center text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-sm transition-colors">
+                        <Link href={`/dashboard/blog/${blog.id}`} prefetch={false} title="Edit" className="h-9 w-9 inline-flex items-center justify-center text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-sm transition-colors">
                           <Edit className="w-4 h-4" />
                         </Link>
                         {isAdmin && blog.review_status === 'pending' && (
@@ -399,7 +399,7 @@ export default function BlogManagement() {
                             <UserCheck className="w-4 h-4" />
                           </button>
                         )}
-                        <Link href={`/post/${blog.slug}`} target="_blank" title="Lihat" className="h-9 w-9 inline-flex items-center justify-center text-emerald-600 hover:text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-sm transition-colors">
+                        <Link href={`/post/${blog.slug}`} prefetch={false} target="_blank" title="Lihat" className="h-9 w-9 inline-flex items-center justify-center text-emerald-600 hover:text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-sm transition-colors">
                           <Eye className="w-4 h-4" />
                         </Link>
                       </div>

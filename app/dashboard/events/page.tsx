@@ -298,7 +298,7 @@ export default function EventsManagement() {
                     </td>
                     <td className="p-4\1align-top">
                       <div className="flex items-center gap-2">
-                        <Link href={`/dashboard/events/${event.id}`} className="font-semibold text-[#0f172a] hover:text-[#c20000] transition-colors text-base line-clamp-1">
+                        <Link href={`/dashboard/events/${event.id}`} prefetch={false} className="font-semibold text-[#0f172a] hover:text-[#c20000] transition-colors text-base line-clamp-1">
                           {event.title}
                         </Link>
                       </div>
@@ -310,7 +310,7 @@ export default function EventsManagement() {
                       
                       {/* Aksi */}
                       <div className="flex items-center gap-2 mt-2">
-                        <Link href={`/dashboard/events/${event.id}`} title="Edit" className="h-9 w-9 inline-flex items-center justify-center text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-sm transition-colors">
+                        <Link href={`/dashboard/events/${event.id}`} prefetch={false} title="Edit" className="h-9 w-9 inline-flex items-center justify-center text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-sm transition-colors">
                           <Edit className="w-4 h-4" />
                         </Link>
                         {isSuperAdmin && (
@@ -325,7 +325,7 @@ export default function EventsManagement() {
                         <button onClick={() => handleDelete(event.id)} title="Hapus" className="h-9 w-9 inline-flex items-center justify-center text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 rounded-sm transition-colors">
                           <Trash2 className="w-4 h-4" />
                         </button>
-                        <Link href={`/agenda/${event.slug}`} target="_blank" title="Lihat" className="h-9 w-9 inline-flex items-center justify-center text-emerald-600 hover:text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-sm transition-colors">
+                        <Link href={`/agenda/${event.slug}`} prefetch={false} target="_blank" title="Lihat" className="h-9 w-9 inline-flex items-center justify-center text-emerald-600 hover:text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-sm transition-colors">
                           <Eye className="w-4 h-4" />
                         </Link>
                       </div>
