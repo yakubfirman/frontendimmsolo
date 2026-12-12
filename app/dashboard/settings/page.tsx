@@ -88,7 +88,7 @@ export default function SettingsManagement() {
     if (!fileOrUrl) {
       setSettings(prev => ({ ...prev, [settingKey]: '' }));
       try {
-        await api.post('/settings', { settings: [{ key: settingKey, value: '' }] });
+        await api.put('/settings', { settings: [{ key: settingKey, value: '' }] });
         toast.success('Gambar dihapus');
       } catch {
         toast.error('Gagal menghapus gambar');

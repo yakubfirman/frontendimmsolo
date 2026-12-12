@@ -56,6 +56,9 @@ const nextConfig: NextConfig = {
     ],
   },
   experimental: {
+    cpus: 1,
+    webpackBuildWorker: true,
+    webpackMemoryOptimizations: true,
     optimizePackageImports: ['recharts', 'lucide-react', 'aos'],
   },
   async headers() {
