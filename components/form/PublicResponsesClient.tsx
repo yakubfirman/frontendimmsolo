@@ -431,7 +431,7 @@ export default function PublicResponsesClient({ initialData }: PublicResponsesCl
                               >
                                 <ExternalLink className="w-3 h-3 shrink-0" />
                                 <span className="truncate max-w-[150px]">
-                                  {v.split('/').pop() || 'Lihat File'}
+                                  {v.split('?')[0].split('/').pop() || 'Lihat File'}
                                 </span>
                               </a>
                             ) : isFile ? (
@@ -569,7 +569,7 @@ export default function PublicResponsesClient({ initialData }: PublicResponsesCl
                       <div className="mt-2 flex items-center justify-between p-3 bg-white border border-blue-200 rounded-xl">
                         <div className="flex items-center gap-2 text-xs text-blue-900 truncate">
                           <ExternalLink className="w-4 h-4 text-blue-600 shrink-0" />
-                          <span className="truncate font-medium">{val.split('/').pop()}</span>
+                          <span className="truncate font-medium">{val.split('?')[0].split('/').pop()}</span>
                         </div>
                         <a
                           href={val}
