@@ -171,9 +171,19 @@ export default function FormFillClient({ form, preview = false }: { form: any; p
               </h1>
             </div>
           </div>
-          <p className="text-sm text-slate-700 leading-relaxed mb-6">
+          <p className="text-sm text-slate-700 leading-relaxed mb-6 whitespace-pre-line">
             {form.success_message || 'Jawaban Anda telah berhasil dicatat. Terima kasih atas partisipasi Anda.'}
           </p>
+          {/^https?:\/\//i.test(form.success_link_url || '') && (
+            <a
+              href={form.success_link_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center mb-6 px-5 py-2.5 rounded-xl bg-[#c20000] hover:bg-[#a30000] text-white text-sm font-bold transition-colors"
+            >
+              {form.success_link_label || 'Buka Link'}
+            </a>
+          )}
           <div className="pt-5 border-t border-slate-100 flex flex-wrap items-center gap-4">
             <button
               onClick={() => {

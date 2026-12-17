@@ -35,6 +35,8 @@ export default function FormsManagement() {
     header_image: '',
     header_image_size: 'banner',
     success_message: '',
+    success_link_url: '',
+    success_link_label: '',
     starts_at: '',
     ends_at: '',
     max_responses: '',
@@ -86,6 +88,8 @@ export default function FormsManagement() {
       header_image: item.header_image || '',
       header_image_size: item.header_image_size || 'banner',
       success_message: item.success_message || '',
+      success_link_url: item.success_link_url || '',
+      success_link_label: item.success_link_label || '',
       starts_at: toLocalInput(item.starts_at),
       ends_at: toLocalInput(item.ends_at),
       max_responses: item.max_responses ? String(item.max_responses) : '',
@@ -99,6 +103,8 @@ export default function FormsManagement() {
       header_image: '',
       header_image_size: 'banner',
       success_message: '',
+      success_link_url: '',
+      success_link_label: '',
       starts_at: '',
       ends_at: '',
       max_responses: '',
@@ -119,6 +125,8 @@ export default function FormsManagement() {
       if (formData.slug) fd.append('slug', formData.slug);
       if (formData.description) fd.append('description', formData.description);
       if (formData.success_message) fd.append('success_message', formData.success_message);
+      fd.append('success_link_url', formData.success_link_url.trim());
+      fd.append('success_link_label', formData.success_link_label.trim());
       if (formData.starts_at) fd.append('starts_at', formData.starts_at);
       if (formData.ends_at) fd.append('ends_at', formData.ends_at);
       fd.append('max_responses', formData.max_responses || '');
@@ -384,6 +392,34 @@ export default function FormsManagement() {
                     placeholder="Default: Jawaban Anda telah berhasil dicatat. Terima kasih atas partisipasi Anda." 
                     className={`${inputClass} resize-none`} 
                   />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                      Link Tombol Setelah Pengiriman <span className="text-slate-400 font-normal lowercase">(opsional)</span>
+                    </label>
+                    <input
+                      type="url"
+                      value={formData.success_link_url}
+                      onChange={(e) => setFormData({ ...formData, success_link_url: e.target.value })}
+                      placeholder="https://chat.whatsapp.com/..."
+                      className={inputClass}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                      Teks Tombol <span className="text-slate-400 font-normal lowercase">(opsional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={100}
+                      value={formData.success_link_label}
+                      onChange={(e) => setFormData({ ...formData, success_link_label: e.target.value })}
+                      placeholder="Gabung Grup WhatsApp"
+                      className={inputClass}
+                    />
+                  </div>
                 </div>
               </div>
 
