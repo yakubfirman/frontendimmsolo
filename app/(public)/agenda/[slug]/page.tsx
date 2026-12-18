@@ -7,7 +7,7 @@ import ShareIconButtons from '@/components/post/ShareIconButtons';
 import AddToCalendarButtons from '@/components/agenda/AddToCalendarButtons';
 import EventLocationMap from '@/components/agenda/EventLocationMap';
 import { notFound } from 'next/navigation';
-import { sanitizeHtml, safeJsonLd } from '@/lib/sanitize';
+import { sanitizeHtml, safeJsonLd, normalizeSpaces } from '@/lib/sanitize';
 
 export const revalidate = 60;
 
@@ -212,7 +212,7 @@ export default async function AgendaDetailPage({ params }: { params: Promise<{ s
         {/* Article Body (Prose) */}
         <div 
           className="prose prose-lg prose-slate max-w-none prose-headings:font-bold prose-headings:text-[#0f172a] prose-a:text-[#c20000] prose-img:rounded-2xl"
-          dangerouslySetInnerHTML={{ __html: sanitizeHtml(event.description) }}
+          dangerouslySetInnerHTML={{ __html: sanitizeHtml(normalizeSpaces(event.description)) }}
         />
 
         {/* Tambah ke Kalender — Google Calendar + .ics */}

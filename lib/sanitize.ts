@@ -24,6 +24,27 @@ export function sanitizeHtml(dirty: string | null | undefined): string {
     .replace(DANGEROUS_PROTO_REGEX, '');
 }
 
+// Spasi tak-terputus (non-breaking space): entitas &nbsp; / &#160; / &#xA0; maupun karakter U+00A0.
+const NBSP_REGEX = /&nbsp;|&#160;|&#x0*a0;|\u00a0/gi;
+
+// Paragraf yang isinya hanya spasi tak-terputus (baris kosong dari editor).
+const NBSP_ONLY_PARAGRAPH_REGEX = /(<p[^>]*>)(?:\s|&nbsp;|&#160;|&#x0*a0;|\u00a0)+(<\/p>)/gi;
+
+/**
+ * Ganti spasi tak-terputus dengan spasi biasa pada konten CMS.
+ *
+ * Teks yang ditempel dari Word/Google Docs/WhatsApp sering membawa U+00A0 di antara
+ * setiap kata, sehingga satu paragraf dianggap satu "kata" panjang dan browser
+ * memotongnya di tengah kata (mis. "pelat-ihan" jadi "pelat" | "ihan").
+ * Paragraf kosong tetap dipertahankan sebagai baris kosong.
+ */
+export function normalizeSpaces(html: string | null | undefined): string {
+  if (!html) return '';
+  return html
+    .replace(NBSP_ONLY_PARAGRAPH_REGEX, '$1<br>$2')
+    .replace(NBSP_REGEX, ' ');
+}
+
 /**
  * Escape nilai agar aman dimasukkan ke dalam blok <script type="application/ld+json">.
  * Mencegah breakout `</script>` pada data dari DB.
