@@ -13,6 +13,7 @@ import TransferOwnershipModal from '@/components/ui/TransferOwnershipModal';
 import { useDebounce } from 'use-debounce';
 import ImageUploadPicker from '@/components/dashboard/ImageUploadPicker';
 import { PageHeader } from '@/components/ui/PageHeader';
+import SuccessPageFields from '@/components/form/SuccessPageFields';
 
 export default function FormsManagement() {
   const { user } = useAuth();
@@ -35,6 +36,8 @@ export default function FormsManagement() {
     header_image: '',
     header_image_size: 'banner',
     success_message: '',
+    success_link_url: '',
+    success_link_label: '',
     starts_at: '',
     ends_at: '',
     max_responses: '',
@@ -86,6 +89,8 @@ export default function FormsManagement() {
       header_image: item.header_image || '',
       header_image_size: item.header_image_size || 'banner',
       success_message: item.success_message || '',
+      success_link_url: item.success_link_url || '',
+      success_link_label: item.success_link_label || '',
       starts_at: toLocalInput(item.starts_at),
       ends_at: toLocalInput(item.ends_at),
       max_responses: item.max_responses ? String(item.max_responses) : '',
@@ -99,6 +104,8 @@ export default function FormsManagement() {
       header_image: '',
       header_image_size: 'banner',
       success_message: '',
+      success_link_url: '',
+      success_link_label: '',
       starts_at: '',
       ends_at: '',
       max_responses: '',
@@ -118,7 +125,9 @@ export default function FormsManagement() {
       fd.append('title', formData.title);
       if (formData.slug) fd.append('slug', formData.slug);
       if (formData.description) fd.append('description', formData.description);
-      if (formData.success_message) fd.append('success_message', formData.success_message);
+      fd.append('success_message', formData.success_message);
+      fd.append('success_link_url', formData.success_link_url.trim());
+      fd.append('success_link_label', formData.success_link_label.trim());
       if (formData.starts_at) fd.append('starts_at', formData.starts_at);
       if (formData.ends_at) fd.append('ends_at', formData.ends_at);
       fd.append('max_responses', formData.max_responses || '');
@@ -373,18 +382,10 @@ export default function FormsManagement() {
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    Pesan Sukses Setelah Pengiriman <span className="text-slate-400 font-normal lowercase">(opsional)</span>
-                  </label>
-                  <textarea 
-                    value={formData.success_message} 
-                    onChange={(e) => setFormData({ ...formData, success_message: e.target.value })} 
-                    rows={2}
-                    placeholder="Default: Jawaban Anda telah berhasil dicatat. Terima kasih atas partisipasi Anda." 
-                    className={`${inputClass} resize-none`} 
-                  />
-                </div>
+                <SuccessPageFields
+                  value={formData}
+                  onChange={(v) => setFormData({ ...formData, ...v })}
+                />
               </div>
 
               {/* Bagian 2: Jadwal & Kuota Responden */}

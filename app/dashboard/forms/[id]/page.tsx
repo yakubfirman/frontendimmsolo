@@ -5,7 +5,7 @@ import Link from 'next/link';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { ArrowLeft, Plus, Edit, Trash2, Loader2, ExternalLink, Download, Users, Copy, Eye, GripVertical, FileSpreadsheet, FolderArchive, Search, FileText, X, Settings, Upload, Image as ImageIcon, ShieldCheck, Crop } from 'lucide-react';
+import { ArrowLeft, Plus, Edit, Trash2, Loader2, ExternalLink, Download, Users, Copy, Eye, GripVertical, FileSpreadsheet, FolderArchive, Search, FileText, X, Settings, Upload, Image as ImageIcon, ShieldCheck, Crop, CheckCircle2 } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import FormFillClient from '@/components/form/FormFillClient';
 import toast from 'react-hot-toast';
@@ -14,6 +14,7 @@ import ImageUploadPicker from '@/components/dashboard/ImageUploadPicker';
 import ImageCropperModal from '@/components/dashboard/ImageCropperModal';
 import { resolveMediaUrl } from '@/lib/imageUtils';
 import { PageHeader } from '@/components/ui/PageHeader';
+import SuccessPageFields, { type SuccessPageValue } from '@/components/form/SuccessPageFields';
 
 const FILE_PRESETS: Record<string, { label: string; exts: string[] }> = {
   images: { label: 'Gambar (jpg, png, webp — maks 2MB)', exts: ['jpg', 'jpeg', 'png', 'webp'] },
@@ -73,6 +74,7 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
   const [settingsIsOpen, setSettingsIsOpen] = useState(true);
   const [settingsIsUnlimitedQuota, setSettingsIsUnlimitedQuota] = useState(true);
   const [settingsMaxResponses, setSettingsMaxResponses] = useState('');
+  const [settingsSuccess, setSettingsSuccess] = useState<SuccessPageValue>({ success_message: '', success_link_url: '', success_link_label: '' });
   const [headerImageVal, setHeaderImageVal] = useState<File | string | null>(null);
   const [settingsHeaderImageSize, setSettingsHeaderImageSize] = useState<'banner' | 'medium' | 'wide' | 'natural'>('banner');
   const [isHeaderCropModalOpen, setIsHeaderCropModalOpen] = useState(false);
@@ -105,6 +107,11 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
       setSettingsIsOpen(Boolean(data.is_open ?? data.is_active));
       setSettingsIsUnlimitedQuota(!data.max_responses);
       setSettingsMaxResponses(data.max_responses ? String(data.max_responses) : '');
+      setSettingsSuccess({
+        success_message: data.success_message || '',
+        success_link_url: data.success_link_url || '',
+        success_link_label: data.success_link_label || '',
+      });
       setHeaderImageVal(data.header_image || null);
       setSettingsHeaderImageSize(data.header_image_size || 'banner');
     } catch {
@@ -268,6 +275,9 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
       formData.append('is_active', settingsIsOpen ? '1' : '0');
       formData.append('header_image_size', settingsHeaderImageSize);
       formData.append('max_responses', settingsIsUnlimitedQuota ? '' : settingsMaxResponses);
+      formData.append('success_message', settingsSuccess.success_message);
+      formData.append('success_link_url', settingsSuccess.success_link_url.trim());
+      formData.append('success_link_label', settingsSuccess.success_link_label.trim());
 
       if (headerImageVal instanceof File) {
         formData.append('header_image', headerImageVal);
@@ -1075,6 +1085,14 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
                   </div>
                 </label>
               </div>
+            </div>
+
+            {/* Section: Halaman setelah formulir dikirim */}
+            <div className="border border-slate-200/90 rounded-2xl p-5 bg-slate-50/60 space-y-4">
+              <h3 className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" /> Halaman Setelah Formulir Dikirim
+              </h3>
+              <SuccessPageFields value={settingsSuccess} onChange={setSettingsSuccess} />
             </div>
 
             {/* Section 3: Keamanan & Pengaturan Google Form */}
