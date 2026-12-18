@@ -13,6 +13,7 @@ import TransferOwnershipModal from '@/components/ui/TransferOwnershipModal';
 import { useDebounce } from 'use-debounce';
 import ImageUploadPicker from '@/components/dashboard/ImageUploadPicker';
 import { PageHeader } from '@/components/ui/PageHeader';
+import SuccessPageFields from '@/components/form/SuccessPageFields';
 
 export default function FormsManagement() {
   const { user } = useAuth();
@@ -124,7 +125,7 @@ export default function FormsManagement() {
       fd.append('title', formData.title);
       if (formData.slug) fd.append('slug', formData.slug);
       if (formData.description) fd.append('description', formData.description);
-      if (formData.success_message) fd.append('success_message', formData.success_message);
+      fd.append('success_message', formData.success_message);
       fd.append('success_link_url', formData.success_link_url.trim());
       fd.append('success_link_label', formData.success_link_label.trim());
       if (formData.starts_at) fd.append('starts_at', formData.starts_at);
@@ -381,46 +382,10 @@ export default function FormsManagement() {
                   />
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                    Pesan Sukses Setelah Pengiriman <span className="text-slate-400 font-normal lowercase">(opsional)</span>
-                  </label>
-                  <textarea 
-                    value={formData.success_message} 
-                    onChange={(e) => setFormData({ ...formData, success_message: e.target.value })} 
-                    rows={2}
-                    placeholder="Default: Jawaban Anda telah berhasil dicatat. Terima kasih atas partisipasi Anda." 
-                    className={`${inputClass} resize-none`} 
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                      Link Tombol Setelah Pengiriman <span className="text-slate-400 font-normal lowercase">(opsional)</span>
-                    </label>
-                    <input
-                      type="url"
-                      value={formData.success_link_url}
-                      onChange={(e) => setFormData({ ...formData, success_link_url: e.target.value })}
-                      placeholder="https://chat.whatsapp.com/..."
-                      className={inputClass}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                      Teks Tombol <span className="text-slate-400 font-normal lowercase">(opsional)</span>
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={100}
-                      value={formData.success_link_label}
-                      onChange={(e) => setFormData({ ...formData, success_link_label: e.target.value })}
-                      placeholder="Gabung Grup WhatsApp"
-                      className={inputClass}
-                    />
-                  </div>
-                </div>
+                <SuccessPageFields
+                  value={formData}
+                  onChange={(v) => setFormData({ ...formData, ...v })}
+                />
               </div>
 
               {/* Bagian 2: Jadwal & Kuota Responden */}
