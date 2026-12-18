@@ -6,7 +6,7 @@ import { ArrowLeft, Calendar, User, ChevronRight, Clock, TrendingUp, Eye } from 
 import { notFound } from 'next/navigation';
 import ShareButtons from '@/components/post/ShareButtons';
 import ReadingProgress from '@/components/post/ReadingProgress';
-import { sanitizeHtml, safeJsonLd } from '@/lib/sanitize';
+import { sanitizeHtml, safeJsonLd, normalizeSpaces } from '@/lib/sanitize';
 
 export const revalidate = 60;
 
@@ -324,7 +324,7 @@ export default async function PostDetailPage({ params }: { params: Promise<{ slu
                 className="article-content"
                 dangerouslySetInnerHTML={{
                   __html: sanitizeHtml((() => {
-                    let html = post.content
+                    let html = normalizeSpaces(post.content)
                       .replace(/^(?:\s*<p[^>]*>(?:\s*|&nbsp;|<br\s*\/?>)*<\/p>\s*)+/i, '')
                       .replace(/src="[^"]*\/storage\/(blogs\/[^"]+)"/g, 'src="/storage/$1"');
                     const safeForDateline = !/dateline/i.test(html) && !/^\s*<(figure|img|h[1-6]|table|div|blockquote)/i.test(html);
