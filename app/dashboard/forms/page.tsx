@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/Button';
@@ -48,10 +48,15 @@ export default function FormsManagement() {
   const [headerImageValue, setHeaderImageValue] = useState<File | string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
+  // Nomor permintaan terakhir: respons lama (mis. pencarian sebelumnya) tidak boleh menimpa yang baru.
+  const requestSeq = useRef(0);
+
   const fetchForms = useCallback(async (page = currentPage, search = debouncedSearch) => {
+    const seq = ++requestSeq.current;
     setIsLoading(true);
     try {
       const res = await api.get('/form-admin', { params: { page, per_page: 15, search: search || undefined } });
+      if (seq !== requestSeq.current) return;
       const payload = res.data.data;
       if (payload && payload.data) {
         setForms(payload.data);
@@ -61,15 +66,20 @@ export default function FormsManagement() {
         setForms(Array.isArray(payload) ? payload : []);
       }
     } catch {
-      toast.error('Gagal memuat formulir');
+      if (seq === requestSeq.current) toast.error('Gagal memuat formulir');
     } finally {
-      setIsLoading(false);
+      if (seq === requestSeq.current) setIsLoading(false);
     }
   }, [currentPage, debouncedSearch]);
 
   useEffect(() => {
     fetchForms();
-  }, [fetchForms, currentPage]);
+  }, [fetchForms]);
+
+  // Kata kunci baru → kembali ke halaman 1 (sebelumnya bisa tertahan di halaman kosong).
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearch]);
 
   const toLocalInput = (iso?: string | null) => {
     if (!iso) return '';
@@ -124,15 +134,17 @@ export default function FormsManagement() {
       const fd = new FormData();
       fd.append('title', formData.title);
       if (formData.slug) fd.append('slug', formData.slug);
-      if (formData.description) fd.append('description', formData.description);
+      // Selalu dikirim (boleh kosong) agar deskripsi & jadwal bisa dihapus saat edit.
+      fd.append('description', formData.description);
       fd.append('success_message', formData.success_message);
       fd.append('success_link_url', formData.success_link_url.trim());
       fd.append('success_link_label', formData.success_link_label.trim());
-      if (formData.starts_at) fd.append('starts_at', formData.starts_at);
-      if (formData.ends_at) fd.append('ends_at', formData.ends_at);
+      fd.append('starts_at', formData.starts_at);
+      fd.append('ends_at', formData.ends_at);
       fd.append('max_responses', formData.max_responses || '');
       fd.append('require_email', formData.require_email ? '1' : '0');
-      fd.append('limit_one_response', formData.limit_one_response ? '1' : '0');
+      // "1 tanggapan per email" hanya berlaku bila email diwajibkan.
+      fd.append('limit_one_response', formData.require_email && formData.limit_one_response ? '1' : '0');
       fd.append('is_active', formData.is_active ? '1' : '0');
       fd.append('header_image_size', formData.header_image_size || 'banner');
 
@@ -155,7 +167,9 @@ export default function FormsManagement() {
       setIsModalOpen(false);
       fetchForms();
     } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Gagal menyimpan');
+      const errors = err.response?.data?.errors;
+      const firstError = errors ? (Object.values(errors)[0] as string[] | undefined)?.[0] : undefined;
+      toast.error(firstError || err.response?.data?.message || 'Gagal menyimpan');
     } finally {
       setIsSaving(false);
     }
@@ -166,7 +180,9 @@ export default function FormsManagement() {
     try {
       await api.delete(`/form-admin/${id}`);
       toast.success('Formulir dihapus');
-      fetchForms();
+      // Hapus item terakhir di halaman ini → mundur satu halaman agar tidak kosong.
+      if (forms.length === 1 && currentPage > 1) setCurrentPage((p) => p - 1);
+      else fetchForms();
     } catch {
       toast.error('Gagal menghapus');
     }
@@ -195,7 +211,7 @@ export default function FormsManagement() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
         <div className="relative w-full sm:w-80">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <form onSubmit={(e) => { e.preventDefault(); setCurrentPage(1); fetchForms(1, searchQuery); }}>
+          <form onSubmit={(e) => { e.preventDefault(); if (currentPage !== 1) setCurrentPage(1); fetchForms(1, searchQuery); }}>
             <input 
               type="text" 
               placeholder="Cari judul atau slug... (Enter)" 
@@ -292,11 +308,11 @@ export default function FormsManagement() {
           </table>
         </div>
         <div className="flex items-center justify-between border-t border-slate-100 px-6 py-4">
-          <p className="text-xs text-slate-500 font-medium">Menampilkan {(currentPage - 1) * 15 + 1}–{Math.min(currentPage * 15, totalItems)} dari {totalItems} formulir</p>
+          <p className="text-xs text-slate-500 font-medium">{totalItems === 0 ? 'Tidak ada formulir' : <>Menampilkan {(currentPage - 1) * 15 + 1}–{Math.min(currentPage * 15, totalItems)} dari {totalItems} formulir</>}</p>
           <div className="flex items-center gap-2">
             <button disabled={currentPage === 1} onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 disabled:opacity-40 hover:bg-slate-50 transition-colors">Prev</button>
             <span className="text-xs text-slate-600 font-semibold">{currentPage} / {totalPages}</span>
-            <button disabled={currentPage === totalPages} onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))} className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 disabled:opacity-40 hover:bg-slate-50 transition-colors">Next</button>
+            <button disabled={currentPage >= totalPages} onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))} className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 disabled:opacity-40 hover:bg-slate-50 transition-colors">Next</button>
           </div>
         </div>
       </div>
