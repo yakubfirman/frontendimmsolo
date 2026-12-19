@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, type FormEvent } from 'react';
 import Link from 'next/link';
 import {
   FileSpreadsheet,
@@ -11,8 +11,10 @@ import {
   X,
   ArrowLeft,
   Loader2,
-  Eye,
   Users,
+  KeyRound,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import { resolveMediaUrl } from '@/lib/imageUtils';
 import { getApiBase } from '@/lib/settings';
@@ -27,146 +29,212 @@ function getColLetter(colIndex: number): string {
   return letter;
 }
 
-interface PublicResponsesClientProps {
-  initialData: {
-    form: {
-      id: number;
-      title: string;
-      slug: string;
-      description?: string | null;
-      header_image?: string | null;
-      header_image_size?: string | null;
-      is_open?: boolean;
-      require_email?: boolean;
-      total_responses?: number;
-    };
-    fields: any[];
-    responses: {
-      data: any[];
-      current_page: number;
-      last_page: number;
-      total: number;
-      per_page: number;
-    };
+/** Nama berkas dari path/URL (tanpa query string bertanda tangan). */
+function getFileName(path: string): string {
+  try {
+    return decodeURIComponent(path.split('?')[0].split('/').pop() || 'Lihat File');
+  } catch {
+    return path.split('?')[0].split('/').pop() || 'Lihat File';
+  }
+}
+
+const TOKEN_PATTERN = /^(?:[A-Za-z0-9]{8}|[A-Za-z0-9]{64})$/;
+
+interface MonitorData {
+  form: { title: string; require_email: boolean };
+  fields: { id: number; label: string; type: string; options: string[] | null }[];
+  responses: {
+    data: any[];
+    current_page: number;
+    last_page: number;
+    total: number;
+    per_page: number;
   };
 }
 
-export default function PublicResponsesClient({ initialData }: PublicResponsesClientProps) {
-  const [form] = useState(initialData.form);
-  const [fields] = useState(initialData.fields || []);
-  const [responsesData, setResponsesData] = useState(initialData.responses);
+/**
+ * Rekap respons formulir (hanya baca) untuk pemantau tanpa akun.
+ * Data TIDAK dibuka berdasarkan slug: backend hanya melayaninya lewat token
+ * pemantau acak yang diterbitkan pengelola di dashboard (POST /form-monitor/responses).
+ */
+export default function PublicResponsesClient({ slug }: { slug: string }) {
+  const [tokenInput, setTokenInput] = useState('');
+  const [activeToken, setActiveToken] = useState('');
+  const [monitorData, setMonitorData] = useState<MonitorData | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeSearch, setActiveSearch] = useState('');
   const [selectedResponse, setSelectedResponse] = useState<any | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  // Filter out section types for table columns
   const answerFields = useMemo(
-    () => fields.filter((f) => f.type !== 'section'),
-    [fields]
+    () => (monitorData?.fields || []).filter((f) => f.type !== 'section'),
+    [monitorData]
   );
 
-  const hasEmail = form.require_email || responsesData.data.some((r) => Boolean(r.email));
-
-  const fetchPage = async (page: number, search = searchQuery) => {
+  const fetchPage = async (token: string, page: number, search = activeSearch) => {
     setIsLoading(true);
+    setError('');
     try {
-      const apiBase = getApiBase();
-      const params = new URLSearchParams({ page: String(page) });
-      if (search.trim()) {
-        params.set('search', search.trim());
-      }
-      const res = await fetch(`${apiBase}/forms/${form.slug}/responses?${params.toString()}`);
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success && json.data?.responses) {
-          setResponsesData(json.data.responses);
+      const res = await fetch(`${getApiBase()}/form-monitor/responses`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({ token, page, per_page: 50, search: search.trim() || undefined }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        if (res.status === 404 || res.status === 422) {
+          throw new Error('Token tidak valid atau sudah diganti oleh pengelola formulir.');
         }
+        if (res.status === 429) {
+          throw new Error('Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.');
+        }
+        throw new Error(json?.message || 'Gagal memuat data responden.');
       }
+      setActiveToken(token);
+      setActiveSearch(search.trim());
+      setMonitorData(json.data);
     } catch (err) {
-      console.error('Gagal memuat halaman data responden', err);
+      setError((err as Error).message || 'Koneksi gagal. Silakan coba lagi.');
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
+  const handleSubmitToken = (e: FormEvent) => {
     e.preventDefault();
-    fetchPage(1, searchQuery);
+    const token = tokenInput.trim();
+    if (!TOKEN_PATTERN.test(token)) {
+      setError('Token pemantau terdiri dari 8 karakter huruf/angka.');
+      return;
+    }
+    void fetchPage(token.length === 8 ? token.toUpperCase() : token, 1, '');
+  };
+
+  const handleSearchSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void fetchPage(activeToken, 1, searchQuery);
   };
 
   const handleResetSearch = () => {
     setSearchQuery('');
-    fetchPage(1, '');
+    void fetchPage(activeToken, 1, '');
   };
 
+  const resetToken = () => {
+    setMonitorData(null);
+    setActiveToken('');
+    setTokenInput('');
+    setSearchQuery('');
+    setActiveSearch('');
+    setSelectedResponse(null);
+    setError('');
+  };
+
+  if (!monitorData) {
+    return (
+      <div className="max-w-xl mx-auto space-y-5">
+        <div className="bg-white rounded-2xl border-t-8 border-t-[#c20000] border-x border-b border-slate-200 p-6 sm:p-8 shadow-sm">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold mb-4">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Rekap Pendaftar · Akses Pemantau</span>
+          </div>
+          <h1
+            className="text-2xl font-bold text-[#0f172a] tracking-tight leading-snug"
+            style={{ fontFamily: 'var(--font-poppins), sans-serif' }}
+          >
+            Masukkan Token Pemantau
+          </h1>
+          <p className="text-sm text-slate-600 mt-2 leading-relaxed">
+            Data pendaftar bersifat pribadi. Rekap hanya dapat dibuka dengan token yang dibagikan oleh pengelola formulir.
+          </p>
+
+          <form onSubmit={handleSubmitToken} className="mt-5 space-y-3">
+            <label htmlFor="monitor-token" className="block text-xs font-semibold text-slate-600">
+              Token Pemantau (8 karakter)
+            </label>
+            <div className="relative">
+              <KeyRound className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                id="monitor-token"
+                value={tokenInput}
+                onChange={(e) => {
+                  setTokenInput(e.target.value.replace(/[^a-z0-9]/gi, '').slice(0, 64));
+                  setError('');
+                }}
+                maxLength={64}
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                required
+                placeholder="AB12CD34"
+                className="w-full rounded-xl border border-slate-200 pl-10 pr-3.5 py-3 font-mono text-lg font-bold uppercase tracking-[0.3em] text-slate-800 outline-none focus:border-[#c20000] focus:ring-2 focus:ring-[#c20000]/15"
+              />
+            </div>
+            {error && (
+              <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+              </div>
+            )}
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full h-11 inline-flex items-center justify-center rounded-xl bg-[#c20000] hover:bg-[#a30000] text-white text-sm font-bold transition-colors disabled:opacity-60"
+            >
+              {isLoading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <ShieldCheck className="w-4 h-4 mr-2" />}
+              Buka Rekap
+            </button>
+          </form>
+        </div>
+
+        <div className="text-center">
+          <Link
+            href={`/form/${slug}`}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#c20000] transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Kembali ke formulir
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const responsesData = monitorData.responses;
   const responsesList = responsesData.data || [];
   const currentPage = responsesData.current_page || 1;
   const lastPage = responsesData.last_page || 1;
-  const totalResponses = responsesData.total ?? form.total_responses ?? responsesList.length;
+  const totalResponses = responsesData.total ?? responsesList.length;
+  const hasEmail = monitorData.form.require_email || responsesList.some((r) => Boolean(r.email));
 
   return (
     <div className="max-w-7xl mx-auto space-y-5">
-      {/* ── HEADER IMAGE (Banner Gambar Formulir) ── */}
-      {form.header_image && (() => {
-        const size = form.header_image_size || 'banner';
-        const styles = (() => {
-          switch (size) {
-            case 'medium':
-              return {
-                wrapper: 'w-full aspect-[21/9] rounded-2xl overflow-hidden border border-slate-200 shadow-sm bg-slate-100 flex items-center justify-center',
-                img: 'w-full h-full object-cover object-center',
-              };
-            case 'wide':
-              return {
-                wrapper: 'w-full aspect-video rounded-2xl overflow-hidden border border-slate-200 shadow-sm bg-slate-100 flex items-center justify-center',
-                img: 'w-full h-full object-cover object-center',
-              };
-            case 'natural':
-              return {
-                wrapper: 'w-full rounded-2xl overflow-hidden border border-slate-200 shadow-sm bg-slate-100 flex items-center justify-center',
-                img: 'w-full h-auto max-h-[480px] object-contain sm:object-cover object-center',
-              };
-            case 'banner':
-            default:
-              return {
-                wrapper: 'w-full aspect-[4/1] rounded-2xl overflow-hidden border border-slate-200 shadow-sm bg-slate-100 flex items-center justify-center',
-                img: 'w-full h-full object-cover object-center',
-              };
-          }
-        })();
-
-        return (
-          <div className={styles.wrapper}>
-            <img
-              src={resolveMediaUrl(form.header_image)}
-              alt={form.title}
-              className={styles.img}
-              onError={(e) => {
-                if (typeof form.header_image === 'string' && !form.header_image.startsWith('blob:')) {
-                  (e.target as HTMLImageElement).src = form.header_image;
-                }
-              }}
-            />
-          </div>
-        );
-      })()}
-
       {/* ── HEADER CARD ── */}
       <div className="bg-white rounded-2xl border-t-8 border-t-[#c20000] border-x border-b border-slate-200 p-6 sm:p-8 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold">
-            <Eye className="w-3.5 h-3.5 text-slate-500" />
-            <span>Spreadsheet Publik (Hanya Lihat)</span>
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Akses Pemantau (Hanya Lihat)</span>
           </div>
 
           <div className="flex items-center gap-2">
-            <Link
-              href={`/form/${form.slug}`}
+            <button
+              type="button"
+              onClick={() => void fetchPage(activeToken, currentPage, activeSearch)}
+              disabled={isLoading}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-bold transition-colors disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+              <span>Segarkan</span>
+            </button>
+            <button
+              type="button"
+              onClick={resetToken}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-[#c20000] border border-red-200 text-xs font-bold transition-colors"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>{form.is_open ? 'Isi Formulir Pendaftaran' : 'Lihat Info Formulir'}</span>
-            </Link>
+              <KeyRound className="w-3.5 h-3.5" />
+              <span>Ganti Token</span>
+            </button>
           </div>
         </div>
 
@@ -174,22 +242,22 @@ export default function PublicResponsesClient({ initialData }: PublicResponsesCl
           className="text-2xl sm:text-3xl font-bold text-[#0f172a] tracking-tight leading-snug"
           style={{ fontFamily: 'var(--font-poppins), sans-serif' }}
         >
-          {form.title}
+          {monitorData.form.title}
         </h1>
-
-        {form.description && (
-          <p className="text-sm text-slate-600 mt-2.5 whitespace-pre-wrap leading-relaxed border-t border-slate-100 pt-3">
-            {form.description}
-          </p>
-        )}
 
         <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
           <div className="flex items-center gap-2">
             <Users className="w-4 h-4 text-emerald-600" />
-            <span className="font-semibold text-slate-800">{totalResponses} Responden Terdaftar</span>
+            <span className="font-semibold text-slate-800">{totalResponses} {activeSearch ? 'hasil ditemukan' : 'Responden Terdaftar'}</span>
           </div>
-          <span className="text-slate-400">Data diperbarui secara real-time &bull; Mode baca publik</span>
+          <span className="text-slate-400">Mode baca &bull; akses dengan token pemantau</span>
         </div>
+
+        {error && (
+          <div role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+          </div>
+        )}
       </div>
 
       {/* ── SPREADSHEET CARD ── */}
@@ -244,7 +312,7 @@ export default function PublicResponsesClient({ initialData }: PublicResponsesCl
             <span className="text-slate-500">
               {selectedResponse
                 ? `Baris terpilih: Pendaftar #${selectedResponse.id}`
-                : `Formulir: ${form.title} | Kolom: ${answerFields.length + (hasEmail ? 3 : 2)}`}
+                : `Formulir: ${monitorData.form.title} | Kolom: ${answerFields.length + (hasEmail ? 3 : 2)}`}
             </span>
           </div>
           <span className="text-slate-400 hidden sm:inline">
@@ -344,11 +412,11 @@ export default function PublicResponsesClient({ initialData }: PublicResponsesCl
                   >
                     <FileSpreadsheet className="w-10 h-10 text-slate-300 mx-auto mb-2" />
                     <p className="font-semibold text-slate-700">
-                      {searchQuery
+                      {activeSearch
                         ? 'Tidak ada data yang sesuai dengan pencarian'
                         : 'Belum ada data pendaftar pada formulir ini'}
                     </p>
-                    {searchQuery && (
+                    {activeSearch && (
                       <button
                         onClick={handleResetSearch}
                         className="mt-2 text-xs text-emerald-600 hover:underline"
@@ -360,7 +428,7 @@ export default function PublicResponsesClient({ initialData }: PublicResponsesCl
                 </tr>
               ) : (
                 responsesList.map((r: any, rIdx: number) => {
-                  const rowNumber = (currentPage - 1) * (responsesData.per_page || 25) + rIdx + 1;
+                  const rowNumber = (currentPage - 1) * (responsesData.per_page || 50) + rIdx + 1;
                   return (
                     <tr
                       key={r.id}
@@ -422,7 +490,7 @@ export default function PublicResponsesClient({ initialData }: PublicResponsesCl
                           >
                             {isFile && v ? (
                               <a
-                                href={v}
+                                href={resolveMediaUrl(v)}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 onClick={(e) => e.stopPropagation()}
@@ -431,7 +499,7 @@ export default function PublicResponsesClient({ initialData }: PublicResponsesCl
                               >
                                 <ExternalLink className="w-3 h-3 shrink-0" />
                                 <span className="truncate max-w-[150px]">
-                                  {v.split('/').pop() || 'Lihat File'}
+                                  {getFileName(v)}
                                 </span>
                               </a>
                             ) : isFile ? (
@@ -480,7 +548,7 @@ export default function PublicResponsesClient({ initialData }: PublicResponsesCl
           <div className="flex items-center gap-2">
             <button
               disabled={currentPage <= 1 || isLoading}
-              onClick={() => fetchPage(currentPage - 1)}
+              onClick={() => void fetchPage(activeToken, currentPage - 1, activeSearch)}
               className="px-3 py-1 text-xs rounded-sm border border-slate-300 bg-white disabled:opacity-40 hover:bg-slate-50 transition-colors font-medium text-slate-700"
             >
               ← Prev
@@ -490,7 +558,7 @@ export default function PublicResponsesClient({ initialData }: PublicResponsesCl
             </span>
             <button
               disabled={currentPage >= lastPage || isLoading}
-              onClick={() => fetchPage(currentPage + 1)}
+              onClick={() => void fetchPage(activeToken, currentPage + 1, activeSearch)}
               className="px-3 py-1 text-xs rounded-sm border border-slate-300 bg-white disabled:opacity-40 hover:bg-slate-50 transition-colors font-medium text-slate-700"
             >
               Next →
@@ -569,10 +637,10 @@ export default function PublicResponsesClient({ initialData }: PublicResponsesCl
                       <div className="mt-2 flex items-center justify-between p-3 bg-white border border-blue-200 rounded-xl">
                         <div className="flex items-center gap-2 text-xs text-blue-900 truncate">
                           <ExternalLink className="w-4 h-4 text-blue-600 shrink-0" />
-                          <span className="truncate font-medium">{val.split('/').pop()}</span>
+                          <span className="truncate font-medium">{getFileName(val)}</span>
                         </div>
                         <a
-                          href={val}
+                          href={resolveMediaUrl(val)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg shrink-0 shadow-2xs transition-colors"
@@ -619,4 +687,3 @@ export default function PublicResponsesClient({ initialData }: PublicResponsesCl
     </div>
   );
 }
-

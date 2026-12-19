@@ -28,6 +28,20 @@ function linkifyText(text: string) {
   });
 }
 
+const isEmptyAnswer = (v: unknown) =>
+  v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (Array.isArray(v) && v.length === 0);
+
+/** Batas ukuran berkas per kolom; sama dengan default backend (10 MB) bila admin tidak mengatur. */
+const maxFileMb = (field: any): number => {
+  const n = Number(field?.settings?.max_file_size_mb);
+  return Number.isFinite(n) && n > 0 ? n : 10;
+};
+
+const acceptFor = (field: any): string | undefined => {
+  const exts: string[] = Array.isArray(field?.options) ? field.options : [];
+  return exts.length ? exts.map((e) => `.${String(e).replace(/^\./, '')}`).join(',') : undefined;
+};
+
 function WhatsAppIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
@@ -75,6 +89,39 @@ export default function FormFillClient({ form, preview = false }: { form: any; p
     }));
   };
 
+  const focusFieldCard = (sectionIndex: number, fieldId: number | string) => {
+    setSectionIdx(sectionIndex);
+    setFocusedField(fieldId);
+    // Tunggu render bagian yang baru sebelum menggulir ke kartunya.
+    setTimeout(() => {
+      document.getElementById(`form-card-${fieldId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 50);
+  };
+
+  /** Cek kolom wajib & ukuran berkas pada satu bagian. */
+  const validateSection = (index: number): boolean => {
+    for (const field of sections[index]?.fields || []) {
+      const v = answers[field.id];
+      if (field.required && isEmptyAnswer(v)) {
+        toast.error(`Kolom "${field.label}" wajib diisi`);
+        focusFieldCard(index, field.id);
+        return false;
+      }
+      if (v instanceof File && v.size > maxFileMb(field) * 1024 * 1024) {
+        toast.error(`Berkas "${field.label}" maksimal ${maxFileMb(field)} MB`);
+        focusFieldCard(index, field.id);
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const goToNextSection = () => {
+    if (!preview && !validateSection(sectionIdx)) return;
+    setSectionIdx((idx) => Math.min(sections.length - 1, idx + 1));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const clearForm = () => {
     if (window.confirm('Kosongkan semua jawaban yang sudah diisi?')) {
       setAnswers({});
@@ -108,25 +155,10 @@ export default function FormFillClient({ form, preview = false }: { form: any; p
       }
     }
 
-    // Validasi field pertanyaan wajib
-    for (const field of form.fields || []) {
-      const v = answers[field.id];
-      if (field.required && (v === undefined || v === '' || (Array.isArray(v) && v.length === 0))) {
-        toast.error(`Kolom "${field.label}" wajib diisi`);
-        setFocusedField(field.id);
-        const el = document.getElementById(`form-card-${field.id}`);
-        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        return;
-      }
-    }
-
-    // Validasi ukuran file di sisi klien (maks 10MB)
-    for (const field of form.fields || []) {
-      const v = answers[field.id];
-      if (v instanceof File && v.size > 10 * 1024 * 1024) {
-        toast.error(`File "${field.label}" maksimal 10MB`);
-        return;
-      }
+    // Validasi kolom wajib & ukuran berkas di semua bagian. Bila kolom ada di bagian lain,
+    // pindah ke bagian itu dulu agar kartu yang bermasalah benar-benar terlihat.
+    for (let i = 0; i < sections.length; i++) {
+      if (!validateSection(i)) return;
     }
 
     setIsLoading(true);
@@ -226,17 +258,6 @@ export default function FormFillClient({ form, preview = false }: { form: any; p
             >
               Kirim jawaban lain
             </button>
-            {!preview && form.slug && (
-              <>
-                <span className="text-slate-300">•</span>
-                <Link
-                  href={`/form/${form.slug}/responses`}
-                  className="text-xs font-bold text-emerald-700 hover:text-emerald-800 hover:underline"
-                >
-                  Lihat Rekap Pendaftar
-                </Link>
-              </>
-            )}
             <span className="text-slate-300">•</span>
             <Link href="/" className="text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors">
               Kembali ke Beranda
@@ -259,14 +280,6 @@ export default function FormFillClient({ form, preview = false }: { form: any; p
             Formulir ini tidak lagi menerima tanggapan. Silakan hubungi pengurus jika menurut Anda ini adalah sebuah kesalahan.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3">
-            {form.slug && (
-              <Link
-                href={`/form/${form.slug}/responses`}
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-700 text-white text-xs font-bold hover:bg-emerald-800 transition-all shadow-xs"
-              >
-                <span>Lihat Rekap Pendaftar</span>
-              </Link>
-            )}
             <Link
               href="/"
               className="inline-flex items-center px-5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 transition-all shadow-xs"
@@ -356,16 +369,6 @@ export default function FormFillClient({ form, preview = false }: { form: any; p
         <div className="mt-5 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="text-red-500 font-semibold">* Menunjukkan pertanyaan yang wajib diisi</span>
           <div className="flex items-center gap-2">
-            {!preview && form.slug && (
-              <Link
-                href={`/form/${form.slug}/responses`}
-                className="inline-flex items-center gap-1 text-slate-600 hover:text-[#c20000] font-semibold transition-colors"
-                title="Lihat rekap spreadsheet data pendaftar"
-              >
-                <span>Lihat Rekap Pendaftar</span>
-                <span className="text-slate-400">→</span>
-              </Link>
-            )}
             {preview && (
               <span className="px-2.5 py-0.5 bg-amber-100 text-amber-800 font-bold rounded-full">MODE PRATINJAU</span>
             )}
@@ -644,7 +647,7 @@ export default function FormFillClient({ form, preview = false }: { form: any; p
                     <span>{field.settings?.maxLabel || `Nilai ${field.settings?.max ?? 5}`}</span>
                   </div>
                   <div className="flex items-center justify-between gap-1.5 sm:gap-2">
-                    {Array.from({ length: (field.settings?.max ?? 5) - (field.settings?.min ?? 1) + 1 }).map((_, idx) => {
+                    {Array.from({ length: Math.max(0, (field.settings?.max ?? 5) - (field.settings?.min ?? 1) + 1) }).map((_, idx) => {
                       const val = (field.settings?.min ?? 1) + idx;
                       const selected = answers[field.id] === val;
                       return (
@@ -691,15 +694,22 @@ export default function FormFillClient({ form, preview = false }: { form: any; p
                       <FileUp className="w-8 h-8 text-slate-400 mb-2" />
                       <span className="text-sm font-semibold text-slate-700">Pilih berkas dari perangkat Anda</span>
                       <span className="text-xs text-slate-400 mt-1">
-                        Format didukung: {(field.options || []).join(', ') || 'Semua format'} (maks 10MB)
+                        Format didukung: {(field.options || []).join(', ') || 'gambar & dokumen'} (maks {maxFileMb(field)} MB)
                       </span>
                       <input
                         id={`form-field-${field.id}`}
                         type="file"
+                        accept={acceptFor(field)}
                         required={field.required && !answers[field.id]}
                         onChange={(e) => {
                           const f = e.target.files?.[0];
-                          if (f) setAnswer(field.id, f);
+                          if (!f) return;
+                          if (f.size > maxFileMb(field) * 1024 * 1024) {
+                            toast.error(`Berkas "${field.label}" maksimal ${maxFileMb(field)} MB`);
+                            e.target.value = '';
+                            return;
+                          }
+                          setAnswer(field.id, f);
                         }}
                         className="hidden"
                       />
@@ -729,7 +739,7 @@ export default function FormFillClient({ form, preview = false }: { form: any; p
           {hasSections && sectionIdx < sections.length - 1 ? (
             <Button
               type="button"
-              onClick={() => setSectionIdx((idx) => Math.min(sections.length - 1, idx + 1))}
+              onClick={goToNextSection}
               className="h-11 px-6 rounded-xl bg-[#c20000] hover:bg-[#a30000] text-white font-bold text-xs shadow-xs transition-all hover:scale-[1.02] active:scale-[0.98]"
             >
               Berikutnya <ArrowRight className="w-4 h-4 ml-1.5" />

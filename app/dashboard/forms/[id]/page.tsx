@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useDebounce } from 'use-debounce';
 import Link from 'next/link';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
-import { ArrowLeft, Plus, Edit, Trash2, Loader2, ExternalLink, Download, Users, Copy, Eye, GripVertical, FileSpreadsheet, FolderArchive, Search, FileText, X, Settings, Upload, Image as ImageIcon, ShieldCheck, Crop, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Plus, Edit, Trash2, Loader2, ExternalLink, Download, Users, Copy, Eye, GripVertical, FileSpreadsheet, FolderArchive, Search, FileText, X, Settings, Upload, Image as ImageIcon, ShieldCheck, Crop, CheckCircle2, KeyRound, RotateCw } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import FormFillClient from '@/components/form/FormFillClient';
 import toast from 'react-hot-toast';
@@ -16,10 +17,29 @@ import { resolveMediaUrl } from '@/lib/imageUtils';
 import { PageHeader } from '@/components/ui/PageHeader';
 import SuccessPageFields, { type SuccessPageValue } from '@/components/form/SuccessPageFields';
 
-const FILE_PRESETS: Record<string, { label: string; exts: string[] }> = {
-  images: { label: 'Gambar (jpg, png, webp — maks 2MB)', exts: ['jpg', 'jpeg', 'png', 'webp'] },
-  documents: { label: 'Dokumen (pdf, word, excel, ppt — maks 10MB)', exts: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'] },
-  all: { label: 'Gambar & Dokumen', exts: ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx'] },
+// maxMb dikirim sebagai settings.max_file_size_mb. Dulu tidak dikirim sama sekali, sehingga
+// backend memakai batas 2 MB dan foto HP / dokumen > 2 MB selalu ditolak.
+const FILE_PRESETS: Record<string, { label: string; exts: string[]; maxMb: number }> = {
+  images: { label: 'Gambar (jpg, png, webp — maks 10MB)', exts: ['jpg', 'jpeg', 'png', 'webp'], maxMb: 10 },
+  documents: { label: 'Dokumen (pdf, word, excel, ppt — maks 10MB)', exts: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'], maxMb: 10 },
+  all: { label: 'Gambar & Dokumen (maks 10MB)', exts: ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx'], maxMb: 10 },
+};
+const DEFAULT_FILE_MB = 10;
+
+/** Preset yang daftar ekstensinya sama persis (bukan sekadar subset, agar tidak dua-duanya tercentang). */
+const matchFilePreset = (exts: string[]): string | null => {
+  const set = new Set(exts);
+  for (const [key, preset] of Object.entries(FILE_PRESETS)) {
+    if (preset.exts.length === set.size && preset.exts.every((e) => set.has(e))) return key;
+  }
+  return null;
+};
+
+/** Sel CSV aman dari formula injection saat dibuka di Excel/Sheets. */
+const csvCell = (value: unknown) => {
+  let str = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(str)) str = `'${str}`;
+  return `"${str.replace(/"/g, '""')}"`;
 };
 
 const FIELD_TYPES = [
@@ -32,7 +52,10 @@ const FIELD_TYPES = [
   { value: 'radio', label: 'Pilihan Ganda' },
   { value: 'checkbox', label: 'Centang Banyak' },
   { value: 'date', label: 'Tanggal' },
+  { value: 'time', label: 'Jam' },
+  { value: 'linear_scale', label: 'Skala Linier' },
   { value: 'file', label: 'Upload File' },
+  { value: 'section', label: 'Judul Bagian (Section)' },
 ];
 
 function getColLetter(colIndex: number): string {
@@ -55,6 +78,7 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
   const [respPage, setRespPage] = useState(1);
   const [respTotalPages, setRespTotalPages] = useState(1);
   const [respTotal, setRespTotal] = useState(0);
+  const [respMatchTotal, setRespMatchTotal] = useState(0);
   const [tab, setTab] = useState<'fields' | 'responses' | 'settings'>('fields');
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -63,8 +87,12 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
   const [fieldForm, setFieldForm] = useState({ label: '', description: '', type: 'text', optionsText: '', scaleMin: '1', scaleMax: '5', scaleMinLabel: '', scaleMaxLabel: '', required: false });
   const [isSaving, setIsSaving] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch] = useDebounce(searchQuery, 500);
   const [selectedResponse, setSelectedResponse] = useState<any | null>(null);
   const [isExportingZip, setIsExportingZip] = useState(false);
+  const [monitorToken, setMonitorToken] = useState('');
+  const [isMonitorBusy, setIsMonitorBusy] = useState(false);
+  const respRequestSeq = useRef(0);
 
   // Form Settings states
   const [settingsTitle, setSettingsTitle] = useState('');
@@ -100,6 +128,8 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
       const data = res.data.data;
       setForm(data);
       setFields(data.fields || []);
+      // Jumlah langsung tampil di tab (sebelumnya 0 sampai tab Data Responden dibuka).
+      if (typeof data.responses_count === 'number') setRespTotal(data.responses_count);
       setSettingsTitle(data.title || '');
       setSettingsDescription(data.description || '');
       setSettingsRequireEmail(Boolean(data.require_email));
@@ -121,19 +151,29 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
     }
   }, [formId]);
 
-  const fetchResponses = useCallback(async (page = respPage) => {
+  const fetchResponses = useCallback(async (page = respPage, search = debouncedSearch) => {
     if (!formId) return;
+    const seq = ++respRequestSeq.current;
     try {
-      const res = await api.get(`/form-admin/${formId}/responses`, { params: { page, per_page: 50 } });
+      const res = await api.get(`/form-admin/${formId}/responses`, {
+        params: { page, per_page: 50, search: search.trim() || undefined },
+      });
+      if (seq !== respRequestSeq.current) return;
       setFields(res.data.data.fields || []);
       const payload = res.data.data.responses;
       setResponses(payload.data || []);
       setRespTotalPages(payload.last_page || 1);
-      setRespTotal(payload.total || 0);
+      setRespMatchTotal(payload.total || 0);
+      if (!search.trim()) setRespTotal(payload.total || 0);
     } catch {
-      toast.error('Gagal memuat data pendaftar');
+      if (seq === respRequestSeq.current) toast.error('Gagal memuat data pendaftar');
     }
-  }, [formId, respPage]);
+  }, [formId, respPage, debouncedSearch]);
+
+  // Pencarian dijalankan di server (semua halaman), bukan hanya 50 baris yang sedang tampil.
+  useEffect(() => {
+    setRespPage(1);
+  }, [debouncedSearch]);
 
   useEffect(() => {
     fetchForm();
@@ -185,7 +225,14 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
     const options = Array.from(new Set(rawOptions));
     setIsSaving(true);
     try {
-      const payload: any = { label: fieldForm.label, description: fieldForm.description || undefined, type: fieldForm.type, options, required: fieldForm.required };
+      // description: null (bukan undefined) agar deskripsi yang dikosongkan benar-benar terhapus.
+      const payload: any = { label: fieldForm.label, description: fieldForm.description.trim() || null, type: fieldForm.type, options, required: fieldForm.type === 'section' ? false : fieldForm.required };
+      if (fieldForm.type === 'file') {
+        const preset = matchFilePreset(options);
+        const previous = editing?.type === 'file' ? editing?.settings || {} : {};
+        const maxMb = preset ? FILE_PRESETS[preset].maxMb : Number(previous.max_file_size_mb) || DEFAULT_FILE_MB;
+        payload.settings = { ...previous, max_file_size_mb: maxMb };
+      }
       if (fieldForm.type === 'linear_scale') {
         const min = parseInt(fieldForm.scaleMin) || 0;
         const max = parseInt(fieldForm.scaleMax) || 5;
@@ -245,8 +292,10 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
     try {
       await api.post(`/form-admin/${formId}/fields`, {
         label: `${item.label} (salinan)`,
+        description: item.description || null,
         type: item.type,
         options: item.options || [],
+        settings: item.settings || null,
         required: item.required,
       });
       toast.success('Kolom diduplikat');
@@ -271,7 +320,8 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
       formData.append('title', settingsTitle);
       formData.append('description', settingsDescription);
       formData.append('require_email', settingsRequireEmail ? '1' : '0');
-      formData.append('limit_one_response', settingsLimitOneResponse ? '1' : '0');
+      // "1 tanggapan per email" hanya berlaku bila email diwajibkan.
+      formData.append('limit_one_response', settingsRequireEmail && settingsLimitOneResponse ? '1' : '0');
       formData.append('is_active', settingsIsOpen ? '1' : '0');
       formData.append('header_image_size', settingsHeaderImageSize);
       formData.append('max_responses', settingsIsUnlimitedQuota ? '' : settingsMaxResponses);
@@ -293,7 +343,9 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
 
       toast.success('Pengaturan formulir berhasil disimpan');
       const updated = res.data.data;
-      setForm(updated);
+      // Gabungkan: respons update tidak membawa responses_count / monitor_token_enabled.
+      setForm((current: any) => ({ ...current, ...updated }));
+      setSettingsLimitOneResponse(Boolean(updated.limit_one_response));
       setHeaderImageVal(updated.header_image || null);
       setSettingsHeaderImageSize(updated.header_image_size || 'banner');
     } catch (err: any) {
@@ -309,7 +361,10 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
     try {
       await api.delete(`/form-responses/${id}`);
       toast.success('Data dihapus');
-      fetchResponses();
+      setRespTotal((t) => Math.max(0, t - 1));
+      // Baris terakhir di halaman ini terhapus → mundur satu halaman agar tidak kosong.
+      if (responses.length === 1 && respPage > 1) setRespPage((p) => p - 1);
+      else fetchResponses();
       if (selectedResponse?.id === id) {
         setSelectedResponse(null);
       }
@@ -318,17 +373,67 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
     }
   };
 
-  const filteredResponses = responses.filter((r: any) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    if (String(r.id).includes(q)) return true;
-    const data = r.data || {};
-    return Object.values(data).some((val) => {
-      if (val == null) return false;
-      if (Array.isArray(val)) return val.join(' ').toLowerCase().includes(q);
-      return String(val).toLowerCase().includes(q);
-    });
-  });
+  // Sudah difilter di server (parameter search).
+  const filteredResponses = responses;
+
+  /** Ambil SEMUA responden; backend membatasi per_page maks. 100, jadi diambil per halaman. */
+  const fetchAllResponses = async (): Promise<any[]> => {
+    const all: any[] = [];
+    let page = 1;
+    let lastPage = 1;
+    do {
+      const res = await api.get(`/form-admin/${formId}/responses`, { params: { page, per_page: 100 } });
+      const payload = res.data.data.responses;
+      all.push(...(payload.data || []));
+      lastPage = payload.last_page || 1;
+      page++;
+    } while (page <= lastPage);
+    return all;
+  };
+
+  const loadMonitorToken = useCallback(async () => {
+    if (!formId) return;
+    try {
+      const res = await api.get(`/form-admin/${formId}/monitor-token`);
+      setMonitorToken(res.data.data?.token || '');
+    } catch {
+      // Pengguna yang hanya boleh melihat (bukan pemilik) ditolak endpoint ini.
+      setMonitorToken('');
+    }
+  }, [formId]);
+
+  useEffect(() => {
+    if (tab === 'responses' && form?.monitor_token_enabled) void loadMonitorToken();
+  }, [tab, form?.monitor_token_enabled, loadMonitorToken]);
+
+  const handleGenerateMonitorToken = async () => {
+    if (form?.monitor_token_enabled && !(await confirm({
+      title: 'Ganti token pemantau?',
+      message: 'Token lama langsung tidak berlaku. Pemantau yang memakai token lama harus diberi token baru.',
+      confirmText: 'Ganti token',
+    }))) return;
+
+    setIsMonitorBusy(true);
+    try {
+      const res = await api.post(`/form-admin/${formId}/monitor-token`);
+      setMonitorToken(res.data.data.token);
+      setForm((current: any) => ({ ...current, monitor_token_enabled: true }));
+      toast.success(res.data.message || 'Token pemantau dibuat');
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Gagal membuat token pemantau');
+    } finally {
+      setIsMonitorBusy(false);
+    }
+  };
+
+  const copyText = async (text: string, okMessage: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(okMessage);
+    } catch {
+      toast.error('Gagal menyalin, salin secara manual.');
+    }
+  };
 
   const exportExcel = async () => {
     if (respTotal === 0 && responses.length === 0) {
@@ -337,8 +442,8 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
     }
     const toastId = toast.loading('Menyiapkan file Excel...');
     try {
-      const res = await api.get(`/form-admin/${formId}/responses`, { params: { per_page: 1000 } });
-      const allResponses = res.data.data.responses.data || responses;
+      // Dulu per_page=1000 dipotong backend menjadi 100 → ekspor hanya berisi 100 pendaftar pertama.
+      const allResponses = await fetchAllResponses();
       const XLSX = await import('xlsx');
 
       const hasEmail = form?.require_email || allResponses.some((r: any) => Boolean(r.email));
@@ -371,14 +476,23 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
     }
   };
 
-  const exportCSV = () => {
-    if (responses.length === 0) {
+  const exportCSV = async () => {
+    if (respTotal === 0) {
       toast.error('Tidak ada data untuk diekspor');
       return;
     }
-    const hasEmail = form?.require_email || responses.some((r: any) => Boolean(r.email));
+    const toastId = toast.loading('Menyiapkan file CSV...');
+    let allResponses: any[];
+    try {
+      // Dulu hanya baris di halaman yang sedang tampil (maks. 50) yang ikut terekspor.
+      allResponses = await fetchAllResponses();
+    } catch {
+      toast.error('Gagal mengambil data untuk CSV', { id: toastId });
+      return;
+    }
+    const hasEmail = form?.require_email || allResponses.some((r: any) => Boolean(r.email));
     const header = ['No', 'ID Pendaftar', 'Waktu Submit', ...(hasEmail ? ['Email Responden'] : []), ...answerFields.map((f: any) => f.label)];
-    const rows = responses.map((r: any, idx: number) => [
+    const rows = allResponses.map((r: any, idx: number) => [
       idx + 1,
       r.id,
       new Date(r.created_at).toLocaleString('id-ID'),
@@ -388,13 +502,14 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
         return Array.isArray(v) ? v.join('; ') : (v ?? '');
       }),
     ]);
-    const csv = [header, ...rows].map((row) => row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const csv = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\n');
     const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `pendaftar-${form?.slug || formId}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
+    toast.success('File CSV berhasil diunduh', { id: toastId });
   };
 
   const exportZipWithFiles = async () => {
@@ -469,10 +584,10 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition-all hover:scale-[1.02] active:scale-[0.98]"
-              title="Buka tampilan spreadsheet publik (hanya lihat) yang dapat diakses oleh publik tanpa login"
+              title="Halaman rekap hanya-baca untuk pemantau tanpa akun (perlu token pemantau)"
             >
               <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
-              <span>Spreadsheet Publik</span>
+              <span>Rekap Pemantau</span>
               <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
             </a>
           </div>
@@ -592,6 +707,51 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
       )}
 
       {tab === 'responses' && (
+        <div className="space-y-4">
+        {/* Akses pemantau tanpa akun: rekap publik hanya bisa dibuka dengan token ini. */}
+        <section className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 sm:p-5">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="rounded-xl bg-white p-2 text-amber-700 shadow-2xs"><KeyRound className="h-5 w-5" /></div>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">Akses Rekap Tanpa Akun (Token Pemantau)</h2>
+                <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-600">
+                  Halaman rekap publik <span className="font-mono">/form/{form?.slug}/responses</span> hanya terbuka dengan token ini.
+                  Token memberi akses baca ke seluruh data pendaftar — bagikan hanya ke panitia tepercaya.
+                </p>
+              </div>
+            </div>
+            <Button
+              onClick={handleGenerateMonitorToken}
+              disabled={isMonitorBusy}
+              size="sm"
+              className="h-9 shrink-0 rounded-xl bg-amber-700 text-xs font-bold text-white hover:bg-amber-800"
+            >
+              {isMonitorBusy
+                ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                : form?.monitor_token_enabled ? <RotateCw className="mr-1.5 h-4 w-4" /> : <KeyRound className="mr-1.5 h-4 w-4" />}
+              {form?.monitor_token_enabled ? 'Ganti Token' : 'Buat Token'}
+            </Button>
+          </div>
+          {monitorToken && (
+            <div className="mt-4 flex flex-col gap-2 rounded-xl border border-amber-200 bg-white p-3 sm:flex-row sm:items-center">
+              <code className="min-w-0 flex-1 rounded-lg bg-slate-50 px-3 py-2 font-mono text-base font-bold tracking-[0.25em] text-slate-800">{monitorToken}</code>
+              <div className="flex shrink-0 gap-2">
+                <Button onClick={() => void copyText(monitorToken, 'Token disalin')} variant="outline" size="sm" className="h-9 rounded-lg text-xs">
+                  <Copy className="mr-1.5 h-4 w-4" /> Salin Token
+                </Button>
+                <Button
+                  onClick={() => void copyText(`${window.location.origin}/form/${form?.slug}/responses`, 'Tautan rekap disalin')}
+                  variant="outline"
+                  size="sm"
+                  className="h-9 rounded-lg text-xs"
+                >
+                  <ExternalLink className="mr-1.5 h-4 w-4" /> Salin Tautan
+                </Button>
+              </div>
+            </div>
+          )}
+        </section>
         <div className="bg-white border border-slate-200/90 rounded-2xl shadow-2xs overflow-hidden">
           {/* Spreadsheet Toolbar */}
           <div className="bg-slate-50/80 border-b border-slate-200/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -601,7 +761,7 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
                 <span>Spreadsheet View</span>
               </div>
               <span className="text-xs text-slate-500 font-medium">
-                {respTotal} responden terdaftar {searchQuery && `(${filteredResponses.length} cocok)`}
+                {respTotal} responden terdaftar {debouncedSearch.trim() && `(${respMatchTotal} cocok)`}
               </span>
             </div>
 
@@ -612,10 +772,10 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-sm text-xs font-semibold shadow-2xs transition-colors h-8"
-                  title="Buka tampilan spreadsheet publik (hanya lihat) untuk pendaftar umum"
+                  title="Halaman rekap hanya-baca untuk pemantau (perlu token pemantau)"
                 >
                   <Eye className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Buka Spreadsheet Publik</span>
+                  <span>Buka Rekap Pemantau</span>
                   <ExternalLink className="w-3 h-3 text-slate-400" />
                 </a>
               )}
@@ -627,7 +787,7 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari dalam sheet..."
+                  placeholder="Cari semua responden..."
                   className="pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-sm focus:outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600 w-44 sm:w-56"
                 />
                 {searchQuery && (
@@ -666,7 +826,7 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
               </Button>
 
               <Button
-                onClick={exportCSV}
+                onClick={() => void exportCSV()}
                 disabled={respTotal === 0}
                 size="sm"
                 variant="outline"
@@ -864,7 +1024,7 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
           {/* Pagination & Status Footer */}
           <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3 bg-[#f8f9fa] text-xs">
             <span className="text-slate-500 font-mono">
-              Menampilkan {filteredResponses.length} dari {respTotal} responden
+              Menampilkan {filteredResponses.length} dari {debouncedSearch.trim() ? `${respMatchTotal} hasil` : `${respTotal} responden`}
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -886,6 +1046,7 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
               </button>
             </div>
           </div>
+        </div>
         </div>
       )}
 
@@ -1396,7 +1557,7 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
                   <div className="space-y-2">
                     {Object.entries(FILE_PRESETS).map(([key, preset]) => {
                       const current = fieldForm.optionsText.split('\n').map((o) => o.trim()).filter(Boolean);
-                      const selected = current.length > 0 && preset.exts.every((e) => current.includes(e));
+                      const selected = matchFilePreset(current) === key;
                       return (
                         <label key={key} className={`flex items-center gap-2.5 p-3 border rounded-xl cursor-pointer text-sm transition-all ${selected ? 'border-[#c20000] bg-red-50/50 shadow-2xs' : 'border-slate-200 hover:bg-slate-50'}`}>
                           <input
