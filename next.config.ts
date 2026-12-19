@@ -115,6 +115,15 @@ const nextConfig: NextConfig = {
           { key: 'Content-Security-Policy', value: csp },
         ],
       },
+      // Kamera hanya dibuka untuk pemindai QR presensi (dashboard & kamera
+      // publik petugas). Aturan ini harus di bawah aturan umum di atas:
+      // header dengan kunci sama yang terakhir cocok akan menimpa.
+      ...['/dashboard/presensi/:path*', '/presensi/kamera/:path*'].map((source) => ({
+        source,
+        headers: [
+          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(self), interest-cohort=()' },
+        ],
+      })),
     ];
   },
   async rewrites() {

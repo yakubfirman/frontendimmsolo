@@ -1,190 +1,180 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import toast from 'react-hot-toast';
+import { ArrowLeft, Calendar, ClipboardList, Loader2, Save, ScanLine, ShieldCheck } from 'lucide-react';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 import { PageHeader } from '@/components/ui/PageHeader';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
-import { Loader2, Save, ArrowLeft } from 'lucide-react';
-import toast from 'react-hot-toast';
-import Link from 'next/link';
-import { Event } from '@/types';
-
-const inputCls =
-  'w-full bg-white border border-slate-200 rounded-sm px-3.5 py-2.5 text-sm text-slate-700 focus:border-[#c20000] focus:ring-1 focus:ring-[#c20000] outline-none shadow-sm transition-all';
+import type { Event } from '@/types';
+import { MODE_DESC, MODE_LABEL, apiErrorMessage, inputClass, labelClass } from '@/components/presensi/presensiShared';
 
 export default function PresensiCreatePage() {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
   const [events, setEvents] = useState<Event[]>([]);
-
   const [form, setForm] = useState({
     title: '',
     location: '',
     description: '',
     starts_at: '',
     ends_at: '',
-    mode: 'both' as 'self' | 'scan' | 'both',
-    event_id: '' as string | number,
-    late_after_minutes: '' as string | number,
+    mode: 'self' as 'self' | 'scan',
+    event_id: '',
+    late_after_minutes: '',
     allow_manual_add: true,
-    qr_refresh_seconds: 15 as string | number,
     enforce_device_limit: true,
     is_open: false,
   });
 
   useEffect(() => {
-    const fetchEvents = async () => {
+    (async () => {
       try {
         const res = await api.get('/events', { params: { per_page: 100 } });
         const payload = res.data.data;
         setEvents(payload?.data || (Array.isArray(payload) ? payload : []));
       } catch {
-        /* opsional */
+        /* daftar agenda opsional */
       }
-    };
-    fetchEvents();
+    })();
   }, []);
 
-  const set = (key: string, value: unknown) => setForm((f) => ({ ...f, [key]: value }));
+  const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.title.trim()) {
-      toast.error('Judul sesi wajib diisi');
+      toast.error('Judul kegiatan wajib diisi');
+      return;
+    }
+    if (form.starts_at && form.ends_at && form.ends_at < form.starts_at) {
+      toast.error('Waktu selesai harus setelah waktu mulai');
       return;
     }
     setIsSaving(true);
     try {
-      const payload: Record<string, unknown> = {
-        title: form.title,
-        location: form.location || null,
-        description: form.description || null,
+      const res = await api.post('/presensi', {
+        title: form.title.trim(),
+        location: form.location.trim() || null,
+        description: form.description.trim() || null,
         starts_at: form.starts_at || null,
         ends_at: form.ends_at || null,
         mode: form.mode,
         event_id: form.event_id ? Number(form.event_id) : null,
         late_after_minutes: form.late_after_minutes === '' ? null : Number(form.late_after_minutes),
         allow_manual_add: form.allow_manual_add,
-        qr_refresh_seconds: form.qr_refresh_seconds === '' ? 15 : Number(form.qr_refresh_seconds),
         enforce_device_limit: form.enforce_device_limit,
         is_open: form.is_open,
-      };
-      const res = await api.post('/presensi', payload);
-      toast.success('Sesi presensi berhasil dibuat');
+      });
+      toast.success('Presensi berhasil dibuat');
       router.push(`/dashboard/presensi/${res.data.data.id}`);
     } catch (error) {
-      const err = error as { response?: { data?: { message?: string } } };
-      toast.error(err.response?.data?.message || 'Gagal menyimpan sesi presensi');
-    } finally {
+      toast.error(apiErrorMessage(error, 'Gagal membuat presensi'));
       setIsSaving(false);
     }
   };
 
   return (
     <div className="space-y-6 w-full">
-      <PageHeader title="Buat Sesi Presensi" description="Atur detail sesi, jadwal, dan mode pengambilan presensi" badge="Presensi">
+      <PageHeader title="Buat Presensi Kegiatan" description="Atur detail kegiatan, jadwal, dan cara peserta mencatat kehadiran" badge="Presensi">
         <Link href="/dashboard/presensi">
-          <Button variant="outline" className="h-10 px-4 rounded-xl text-xs font-bold">
+          <Button variant="outline" size="sm" className="h-10 px-3.5 rounded-xl border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs">
             <ArrowLeft className="w-4 h-4 mr-1.5" /> Kembali
           </Button>
         </Link>
       </PageHeader>
 
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
-          <Card className="border-slate-200/90 rounded-2xl shadow-2xs">
-            <CardHeader><CardTitle className="text-base">Informasi Sesi</CardTitle></CardHeader>
-            <CardContent className="space-y-4">
-              <div>
-                <label className="block text-sm font-bold text-slate-900 mb-1.5">Judul Sesi *</label>
-                <input className={inputCls} value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="Contoh: Presensi Rapat Kerja Cabang" required />
-              </div>
-              <div>
-                <label className="block text-sm font-bold text-slate-900 mb-1.5">Lokasi</label>
-                <input className={inputCls} value={form.location} onChange={(e) => set('location', e.target.value)} placeholder="Aula / Gedung / Online" />
-              </div>
-              <div>
-                <label className="block text-sm font-bold text-slate-900 mb-1.5">Deskripsi</label>
-                <textarea className={`${inputCls} min-h-[100px]`} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="Keterangan tambahan (opsional)" />
-              </div>
-            </CardContent>
-          </Card>
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+        <div className="lg:col-span-2 space-y-5">
+          <div className="bg-white border border-slate-200/90 rounded-2xl shadow-2xs p-5 sm:p-6 space-y-4">
+            <div>
+              <label className={labelClass}>Judul Kegiatan <span className="text-red-500">*</span></label>
+              <input className={inputClass} value={form.title} onChange={(e) => set('title', e.target.value)} placeholder="Contoh: Darul Arqam Dasar 2026" maxLength={255} required autoFocus />
+            </div>
+            <div>
+              <label className={labelClass}>Lokasi</label>
+              <input className={inputClass} value={form.location} onChange={(e) => set('location', e.target.value)} placeholder="Aula / Gedung / Online" maxLength={255} />
+            </div>
+            <div>
+              <label className={labelClass}>Deskripsi / Catatan Internal</label>
+              <textarea className={`${inputClass} resize-none`} rows={3} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="Keterangan tambahan (opsional, tidak tampil ke peserta)" maxLength={10000} />
+            </div>
+            <div>
+              <label className={labelClass}>Kaitkan ke Agenda <span className="text-slate-400 font-normal normal-case">(opsional)</span></label>
+              <select className={inputClass} value={form.event_id} onChange={(e) => set('event_id', e.target.value)}>
+                <option value="">— Tidak dikaitkan —</option>
+                {events.map((ev) => (<option key={ev.id} value={ev.id}>{ev.title}</option>))}
+              </select>
+            </div>
+          </div>
 
-          <Card className="border-slate-200/90 rounded-2xl shadow-2xs">
-            <CardHeader><CardTitle className="text-base">Jadwal & Status</CardTitle></CardHeader>
-            <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="p-5 sm:p-6 bg-slate-50/70 border border-slate-200/80 rounded-2xl space-y-4">
+            <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+              <Calendar className="w-4 h-4 text-[#c20000]" /> Jadwal
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-sm font-bold text-slate-900 mb-1.5">Mulai</label>
-                <input type="datetime-local" className={inputCls} value={form.starts_at} onChange={(e) => set('starts_at', e.target.value)} />
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Mulai <span className="text-slate-400 font-normal">(opsional)</span></label>
+                <input type="datetime-local" className={inputClass} value={form.starts_at} onChange={(e) => set('starts_at', e.target.value)} />
               </div>
               <div>
-                <label className="block text-sm font-bold text-slate-900 mb-1.5">Selesai</label>
-                <input type="datetime-local" className={inputCls} value={form.ends_at} onChange={(e) => set('ends_at', e.target.value)} />
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Selesai <span className="text-slate-400 font-normal">(opsional)</span></label>
+                <input type="datetime-local" className={inputClass} value={form.ends_at} onChange={(e) => set('ends_at', e.target.value)} />
               </div>
-              <div>
-                <label className="block text-sm font-bold text-slate-900 mb-1.5">Toleransi Telat (menit)</label>
-                <input type="number" min={0} className={inputCls} value={form.late_after_minutes} onChange={(e) => set('late_after_minutes', e.target.value)} placeholder="Kosongkan = tanpa telat" />
-              </div>
-              <div>
-                <label className="block text-sm font-bold text-slate-900 mb-1.5">Kaitkan ke Agenda (opsional)</label>
-                <select className={inputCls} value={form.event_id} onChange={(e) => set('event_id', e.target.value)}>
-                  <option value="">— Tidak dikaitkan —</option>
-                  {events.map((ev) => (
-                    <option key={ev.id} value={ev.id}>{ev.title}</option>
-                  ))}
-                </select>
-              </div>
-              <label className="flex items-center gap-2.5 cursor-pointer">
-                <input type="checkbox" className="w-4 h-4 rounded border-slate-300 text-[#c20000] focus:ring-[#c20000]" checked={form.allow_manual_add} onChange={(e) => set('allow_manual_add', e.target.checked)} />
-                <span className="text-sm text-slate-700">Izinkan tambah peserta manual</span>
-              </label>
-              <div>
-                <label className="block text-sm font-bold text-slate-900 mb-1.5">Rotasi QR Kegiatan (detik)</label>
-                <input type="number" min={5} max={300} className={inputCls} value={form.qr_refresh_seconds} onChange={(e) => set('qr_refresh_seconds', e.target.value)} />
-                <p className="text-xs text-slate-400 mt-1">QR kegiatan berputar tiap N detik (5–300). Bisa diubah nanti.</p>
-              </div>
-            </CardContent>
-          </Card>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Toleransi Telat (menit)</label>
+              <input type="number" min={0} max={1440} className={inputClass} value={form.late_after_minutes} onChange={(e) => set('late_after_minutes', e.target.value)} placeholder="Kosongkan = tidak ada status telat" />
+            </div>
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              Jadwal ini dipakai untuk &quot;Sesi 1&quot; yang dibuat otomatis. Sesi lain (hari 2, penutupan, dll.) bisa ditambah setelah presensi dibuat.
+            </p>
+          </div>
         </div>
 
-        <div className="space-y-6">
-          <Card className="border-slate-200/90 rounded-2xl shadow-2xs">
-            <CardHeader><CardTitle className="text-base">Mode Presensi</CardTitle></CardHeader>
-            <CardContent className="space-y-3">
-              {([
-                ['both', 'Keduanya', 'QR kegiatan (self) + scan petugas'],
-                ['self', 'QR Kegiatan', 'Peserta scan lalu pilih nama sendiri'],
-                ['scan', 'Scan Peserta', 'Petugas scan QR tiap peserta'],
-              ] as const).map(([val, label, desc]) => (
-                <label key={val} className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${form.mode === val ? 'border-[#c20000] bg-red-50/50' : 'border-slate-200 hover:border-slate-300'}`}>
-                  <input type="radio" name="mode" className="mt-1 w-4 h-4 text-[#c20000] focus:ring-[#c20000]" checked={form.mode === val} onChange={() => set('mode', val)} />
-                  <span>
-                    <span className="block text-sm font-semibold text-slate-800">{label}</span>
-                    <span className="block text-xs text-slate-500 mt-0.5">{desc}</span>
+        <div className="space-y-5">
+          <div className="bg-white border border-slate-200/90 rounded-2xl shadow-2xs p-5 space-y-3">
+            <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">Cara Presensi</h3>
+            {(['self', 'scan'] as const).map((m) => (
+              <label
+                key={m}
+                className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${form.mode === m ? 'bg-red-50/80 border-[#c20000] ring-1 ring-[#c20000]' : 'bg-white border-slate-200 hover:border-slate-300'}`}
+              >
+                <input type="radio" name="mode" checked={form.mode === m} onChange={() => set('mode', m)} className="mt-0.5 w-4 h-4 accent-[#c20000]" />
+                <span>
+                  <span className={`flex items-center gap-1.5 text-xs font-bold ${form.mode === m ? 'text-[#c20000]' : 'text-slate-800'}`}>
+                    {m === 'self' ? <ClipboardList className="w-3.5 h-3.5" /> : <ScanLine className="w-3.5 h-3.5" />} {MODE_LABEL[m]}
                   </span>
-                </label>
-              ))}
-            </CardContent>
-          </Card>
+                  <span className="block text-[11px] text-slate-500 mt-0.5 leading-relaxed">{MODE_DESC[m]}</span>
+                </span>
+              </label>
+            ))}
+          </div>
 
-          <Card className="border-slate-200/90 rounded-2xl shadow-2xs">
-            <CardContent className="pt-6 space-y-4">
-              <label className="flex items-center gap-2.5 cursor-pointer">
-                <input type="checkbox" className="w-4 h-4 rounded border-slate-300 text-[#c20000] focus:ring-[#c20000]" checked={form.enforce_device_limit} onChange={(e) => set('enforce_device_limit', e.target.checked)} />
-                <span className="text-sm text-slate-700">Batasi 1 perangkat = 1 peserta (anti titip absen)</span>
+          <div className="bg-white border border-slate-200/90 rounded-2xl shadow-2xs p-5 space-y-3">
+            <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-600" /> Opsi
+            </h3>
+            {([
+              ['enforce_device_limit', 'Batasi 1 perangkat = 1 peserta', 'Mencegah titip absen lewat form.'],
+              ['allow_manual_add', 'Izinkan tambah peserta manual', 'Panitia bisa menambah peserta satu per satu.'],
+              ['is_open', 'Buka presensi sekarang', 'Bisa juga dibuka nanti saat kegiatan dimulai.'],
+            ] as const).map(([key, title, desc]) => (
+              <label key={key} className="flex items-start gap-3 cursor-pointer p-3 bg-white border border-slate-200/80 rounded-xl hover:border-slate-300 transition-colors">
+                <input type="checkbox" checked={form[key]} onChange={(e) => set(key, e.target.checked)} className="w-4 h-4 mt-0.5 accent-[#c20000] cursor-pointer" />
+                <div>
+                  <span className="font-bold text-slate-800 block text-xs">{title}</span>
+                  <p className="text-slate-500 mt-0.5 text-[11px]">{desc}</p>
+                </div>
               </label>
-              <label className="flex items-center gap-2.5 cursor-pointer">
-                <input type="checkbox" className="w-4 h-4 rounded border-slate-300 text-[#c20000] focus:ring-[#c20000]" checked={form.is_open} onChange={(e) => set('is_open', e.target.checked)} />
-                <span className="text-sm text-slate-700">Buka presensi sekarang</span>
-              </label>
-              <Button type="submit" disabled={isSaving} className="w-full h-11 bg-[#c20000] hover:bg-[#a30000] text-white rounded-xl font-bold">
-                {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
-                Simpan Sesi
-              </Button>
-            </CardContent>
-          </Card>
+            ))}
+          </div>
+
+          <Button type="submit" disabled={isSaving} className="w-full h-11 bg-[#c20000] hover:bg-[#a30000] text-white rounded-xl text-xs font-bold shadow-xs transition-all hover:scale-[1.01] active:scale-[0.98]">
+            {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />} Buat Presensi
+          </Button>
         </div>
       </form>
     </div>

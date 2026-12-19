@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { useAuth } from '@/hooks/useAuth';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 import {
@@ -12,7 +11,6 @@ import {
   MapPin,
   Edit,
   Trash2,
-  Eye,
   QrCode,
   ToggleLeft,
   ToggleRight,
@@ -26,15 +24,10 @@ import Link from 'next/link';
 import { useDebounce } from 'use-debounce';
 import { PaginationControls } from '@/components/ui/PaginationControls';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { MODE_LABEL } from '@/components/presensi/presensiShared';
 
-const MODE_LABEL: Record<string, string> = {
-  self: 'QR Kegiatan',
-  scan: 'Scan Peserta',
-  both: 'Keduanya',
-};
 
 export default function PresensiManagement() {
-  const { user } = useAuth();
   const { confirm } = useConfirm();
   const [items, setItems] = useState<Presensi[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -77,14 +70,14 @@ export default function PresensiManagement() {
   }, [debouncedSearch, statusFilter]);
 
   const handleDelete = async (id: number) => {
-    if (await confirm({ message: 'Yakin ingin menghapus sesi presensi ini beserta seluruh pesertanya?', tone: 'danger' })) {
+    if (await confirm({ message: 'Hapus presensi ini beserta semua sesi, peserta, dan catatan kehadirannya?', tone: 'danger' })) {
       try {
         await api.delete(`/presensi/${id}`);
-        toast.success('Sesi presensi berhasil dihapus');
+        toast.success('Presensi berhasil dihapus');
         fetchItems();
       } catch (error) {
         console.error(error);
-        toast.error('Gagal menghapus sesi presensi');
+        toast.error('Gagal menghapus presensi');
       }
     }
   };
@@ -104,13 +97,13 @@ export default function PresensiManagement() {
     <div className="space-y-6 w-full">
       <PageHeader
         title="Presensi Kegiatan"
-        description="Kelola kehadiran peserta via QR Code (self check-in / scan petugas) dan impor Excel"
+        description="Catat kehadiran peserta kegiatan lewat form mandiri atau scan QR, lengkap dengan sesi, ekspor, dan riwayat"
         badge="Presensi"
       >
         <Link href="/dashboard/presensi/create">
           <Button className="h-10 px-5 bg-[#c20000] hover:bg-[#a30000] text-white rounded-xl text-xs font-bold shadow-sm transition-all hover:scale-[1.02] active:scale-[0.98]">
             <Plus className="w-4 h-4 mr-1.5 stroke-[2.5]" />
-            Buat Sesi Presensi
+            Buat Presensi
           </Button>
         </Link>
       </PageHeader>
@@ -138,10 +131,10 @@ export default function PresensiManagement() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
           <input
             type="text"
-            placeholder="Cari sesi presensi..."
+            placeholder="Cari judul, slug, atau lokasi..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="bg-white border border-slate-200 rounded-sm pl-10 pr-3 py-2.5 text-sm text-slate-700 focus:border-[#c20000] focus:ring-1 focus:ring-[#c20000] outline-none shadow-sm w-56 transition-all"
+            className="bg-white border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#c20000] focus:ring-1 focus:ring-[#c20000] shadow-2xs w-64 transition-all"
           />
         </div>
       </div>
@@ -151,7 +144,7 @@ export default function PresensiManagement() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50/80 border-b border-slate-200/80 text-slate-500 text-xs font-bold uppercase tracking-wider">
-                <th className="py-3.5 px-4 pl-6">Sesi Presensi</th>
+                <th className="py-3.5 px-4 pl-6">Kegiatan</th>
                 <th className="py-3.5 px-4 w-40">Jadwal</th>
                 <th className="py-3.5 px-4 w-32">Mode</th>
                 <th className="py-3.5 px-4 w-28">Peserta</th>
@@ -175,8 +168,8 @@ export default function PresensiManagement() {
                       <div className="w-12 h-12 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-center mb-3 text-slate-300">
                         <QrCode className="w-6 h-6" />
                       </div>
-                      <p className="text-sm font-semibold text-slate-700">Belum ada sesi presensi</p>
-                      <p className="text-xs text-slate-400 mt-1">Buat sesi baru untuk mulai mencatat kehadiran</p>
+                      <p className="text-sm font-semibold text-slate-700">Belum ada presensi</p>
+                      <p className="text-xs text-slate-400 mt-1">Buat presensi baru untuk mulai mencatat kehadiran</p>
                     </div>
                   </td>
                 </tr>
@@ -198,13 +191,13 @@ export default function PresensiManagement() {
                         </div>
                       )}
                       <div className="flex items-center gap-2 mt-2">
-                        <Link href={`/dashboard/presensi/${item.id}`} title="Kelola" className="h-9 w-9 inline-flex items-center justify-center text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-sm transition-colors">
+                        <Link href={`/dashboard/presensi/${item.id}`} title="Kelola" className="h-9 w-9 inline-flex items-center justify-center text-blue-600 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-xl transition-colors">
                           <Edit className="w-4 h-4" />
                         </Link>
-                        <button onClick={() => handleToggle(item)} title={item.is_open ? 'Tutup' : 'Buka'} className={`h-9 w-9 inline-flex items-center justify-center rounded-sm transition-colors ${item.is_open ? 'text-amber-600 bg-amber-50 hover:bg-amber-100' : 'text-emerald-600 bg-emerald-50 hover:bg-emerald-100'}`}>
+                        <button onClick={() => handleToggle(item)} title={item.is_open ? 'Tutup' : 'Buka'} className={`h-9 w-9 inline-flex items-center justify-center rounded-xl transition-colors ${item.is_open ? 'text-amber-600 bg-amber-50 hover:bg-amber-100' : 'text-emerald-600 bg-emerald-50 hover:bg-emerald-100'}`}>
                           {item.is_open ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
                         </button>
-                        <button onClick={() => handleDelete(item.id)} title="Hapus" className="h-9 w-9 inline-flex items-center justify-center text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 rounded-sm transition-colors">
+                        <button onClick={() => handleDelete(item.id)} title="Hapus" className="h-9 w-9 inline-flex items-center justify-center text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 rounded-xl transition-colors">
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
@@ -221,7 +214,7 @@ export default function PresensiManagement() {
                       )}
                     </td>
                     <td className="p-4 align-top">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
                         {MODE_LABEL[item.mode]}
                       </span>
                     </td>
@@ -236,9 +229,9 @@ export default function PresensiManagement() {
                     </td>
                     <td className="p-4 align-top">
                       {item.is_open ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-emerald-50 text-emerald-600 border border-emerald-200">Dibuka</span>
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-600 border border-emerald-200">Dibuka</span>
                       ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-500 border border-slate-200">Ditutup</span>
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500 border border-slate-200">Ditutup</span>
                       )}
                     </td>
                   </tr>
@@ -254,7 +247,7 @@ export default function PresensiManagement() {
           currentPage={currentPage}
           totalPages={totalPages}
           totalItems={totalItems}
-          unit="sesi"
+          unit="presensi"
           onPageChange={setCurrentPage}
         />
       </div>

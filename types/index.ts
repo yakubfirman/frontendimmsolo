@@ -101,6 +101,32 @@ export type PresensiMode = 'self' | 'scan' | 'both';
 export type PresensiKehadiranStatus = 'hadir' | 'telat' | 'izin' | 'tidak_hadir';
 export type PresensiKehadiranMethod = 'self' | 'scan' | 'manual';
 
+export type PresensiFieldType = 'text' | 'email' | 'phone' | 'number' | 'date' | 'textarea' | 'select' | 'checkbox';
+
+/** Satu pertanyaan di form isian presensi (disimpan di presensis.form_fields). */
+export interface PresensiFormField {
+  key: string;
+  label: string;
+  type: PresensiFieldType;
+  required: boolean;
+  options?: string[] | null;
+}
+
+/** Sesi dalam satu kegiatan (mis. "Sesi 1", "Penutupan"); peserta sama. */
+export interface PresensiSesi {
+  id: number;
+  presensi_id: number;
+  name: string;
+  starts_at: string | null;
+  ends_at: string | null;
+  is_open: boolean;
+  position: number;
+  scan_token: string;
+  hadir_count?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface Presensi {
   id: number;
   user_id: number | null;
@@ -114,7 +140,7 @@ export interface Presensi {
   is_open: boolean;
   mode: PresensiMode;
   event_token: string | null;
-  qr_refresh_seconds?: number;
+  form_fields: PresensiFormField[] | null;
   late_after_minutes: number | null;
   allow_manual_add: boolean;
   enforce_device_limit?: boolean;
@@ -124,6 +150,7 @@ export interface Presensi {
   updated_at: string;
   user?: { id: number; name: string };
   event?: { id: number; title: string } | null;
+  sesis?: PresensiSesi[];
   pesertas_count?: number;
   kehadirans_count?: number;
 }
@@ -147,6 +174,7 @@ export interface PresensiPeserta {
   asal: string | null;
   token: string;
   meta: Record<string, unknown> | null;
+  form_data?: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
   kehadiran?: PresensiKehadiran | null;
@@ -156,14 +184,54 @@ export interface PresensiKehadiran {
   id: number;
   presensi_id: number;
   presensi_peserta_id: number;
+  presensi_sesi_id: number | null;
   status: PresensiKehadiranStatus;
   method: PresensiKehadiranMethod;
   checked_at: string;
-  checked_by: number | null;
-  ip: string | null;
+  /**
+   * Berisi ID petugas, tetapi menjadi objek {id, name} bila backend memuat
+   * relasi checkedBy (nama relasi & kolom sama di JSON).
+   */
+  checked_by: number | { id: number; name: string } | null;
+  ip?: string | null;
   note: string | null;
   peserta?: { id: number; nama: string; kode: string | null; email: string | null; asal: string | null };
-  checked_by_user?: { id: number; name: string } | null;
+  sesi?: { id: number; name: string } | null;
+}
+
+/** Satu baris riwayat perubahan kehadiran (audit trail). */
+export interface PresensiKehadiranLog {
+  id: number;
+  presensi_id: number;
+  presensi_kehadiran_id: number | null;
+  presensi_peserta_id: number | null;
+  presensi_sesi_id: number | null;
+  action: 'created' | 'updated' | 'deleted';
+  status_before: PresensiKehadiranStatus | null;
+  status_after: PresensiKehadiranStatus | null;
+  method: PresensiKehadiranMethod | null;
+  note: string | null;
+  changed_by: number | null;
+  changed_by_name: string | null;
+  created_at: string;
+  peserta?: { id: number; nama: string; kode: string | null } | null;
+  sesi?: { id: number; name: string } | null;
+}
+
+/** Data dari GET /presensi/{id}/export. */
+export interface PresensiExportRow {
+  kode: string | null;
+  nama: string;
+  email: string | null;
+  phone: string | null;
+  asal: string | null;
+  form_data: Record<string, unknown> | null;
+  sesi: string | null;
+  status: PresensiKehadiranStatus | 'belum';
+  method: PresensiKehadiranMethod | null;
+  checked_at: string | null;
+  checked_by: string | null;
+  note: string | null;
 }
 
 export interface ApiResponse<T> {
