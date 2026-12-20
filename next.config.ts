@@ -5,6 +5,11 @@ import path from 'path';
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  // Pengaturan hemat memori untuk hosting cPanel (Passenger, RAM terbatas).
+  // Sebelumnya hanya ada di server production sebagai editan lokal yang
+  // ditandai `git update-index --skip-worktree`, sehingga `git pull` saat
+  // deploy gagal begitu file ini berubah di GitHub. Kini masuk repo.
+  cacheMaxMemorySize: 16 * 1024 * 1024,
   webpack(config) {
     // Pastikan "quill" selalu resolve ke satu salinan yang sama di semua package
     // (quill-table-up dan react-quill-new harus berbagi instance yang identik)
@@ -16,6 +21,8 @@ const nextConfig: NextConfig = {
     return config;
   },
   images: {
+    // Optimasi gambar Next dimatikan agar server tidak memproses ulang gambar.
+    unoptimized: true,
     formats: ['image/avif', 'image/webp'],
     minimumCacheTTL: 60,
     remotePatterns: [
@@ -57,6 +64,8 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     cpus: 1,
+    // Jangan muat semua halaman ke memori saat server start.
+    preloadEntriesOnStart: false,
     webpackBuildWorker: true,
     webpackMemoryOptimizations: true,
     optimizePackageImports: ['recharts', 'lucide-react', 'aos'],
