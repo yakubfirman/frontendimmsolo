@@ -1,4 +1,13 @@
-@import "tailwindcss";
+/* Batasi folder yang dipindai Tailwind. Tanpa ini Tailwind mendaftarkan seluruh
+   root proyek ke webpack, sehingga webpack ikut men-snapshot node_modules
+   (symlink ke nodevenv di cPanel) dan file lain di server; build staging pernah
+   crash di WasmHash karena itu. */
+@import "tailwindcss" source(none);
+@source "../app";
+@source "../components";
+@source "../hooks";
+@source "../providers";
+@source "../lib";
 @plugin "@tailwindcss/typography";
 
 @theme inline {
