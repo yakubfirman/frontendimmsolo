@@ -95,7 +95,7 @@ export function QrScanner({ onScan, disabled, disabledReason }: Props) {
       const name = (error as { name?: string })?.name || String(error);
       setCameraError(
         /NotAllowed|Permission/i.test(name)
-          ? 'Izin kamera ditolak. Izinkan akses kamera di pengaturan browser lalu coba lagi.'
+          ? 'Izin kamera ditolak. Izinkan akses kamera di pengaturan browser lalu muat ulang halaman. Bila dibuka dari WhatsApp/Instagram, buka tautan lewat Chrome atau Safari.'
           : /NotFound|Devices/i.test(name)
             ? 'Kamera tidak ditemukan di perangkat ini.'
             : 'Kamera tidak dapat dibuka. Pastikan halaman dibuka lewat HTTPS dan kamera tidak dipakai aplikasi lain.'
