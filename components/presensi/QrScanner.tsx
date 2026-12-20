@@ -27,6 +27,8 @@ interface Props {
 }
 
 let scannerSeq = 0;
+/** Ukuran minimum qrbox yang diterima html5-qrcode. */
+const MIN_QRBOX = 50;
 
 /**
  * Pemindai QR berbasis kamera belakang. Satu QR yang sama diabaikan selama
@@ -85,7 +87,15 @@ export function QrScanner({ onScan, disabled, disabledReason }: Props) {
       scannerRef.current = scanner;
       await scanner.start(
         { facingMode: 'environment' },
-        { fps: 10, qrbox: (w, h) => { const size = Math.floor(Math.min(w, h) * 0.7); return { width: size, height: size }; } },
+        {
+          fps: 10,
+          // html5-qrcode melempar galat bila qrbox < 50px (mis. video belum
+          // selesai diukur sehingga w/h masih 0), jadi beri batas bawah.
+          qrbox: (w, h) => {
+            const size = Math.max(MIN_QRBOX, Math.floor(Math.min(w, h) * 0.7));
+            return { width: size, height: size };
+          },
+        },
         (text) => { void handleDecoded(text); },
         () => { /* abaikan galat baca per-frame */ }
       );
@@ -95,7 +105,7 @@ export function QrScanner({ onScan, disabled, disabledReason }: Props) {
       const name = (error as { name?: string })?.name || String(error);
       setCameraError(
         /NotAllowed|Permission/i.test(name)
-          ? 'Izin kamera ditolak. Izinkan akses kamera di pengaturan browser lalu coba lagi.'
+          ? 'Izin kamera ditolak. Izinkan akses kamera di pengaturan browser lalu muat ulang halaman. Bila dibuka dari WhatsApp/Instagram, buka tautan lewat Chrome atau Safari.'
           : /NotFound|Devices/i.test(name)
             ? 'Kamera tidak ditemukan di perangkat ini.'
             : 'Kamera tidak dapat dibuka. Pastikan halaman dibuka lewat HTTPS dan kamera tidak dipakai aplikasi lain.'
@@ -142,13 +152,18 @@ export function QrScanner({ onScan, disabled, disabledReason }: Props) {
       )}
 
       <div
-        id={elementId}
-        className={`w-full max-w-md mx-auto rounded-2xl overflow-hidden bg-slate-900/5 border border-slate-200/80 ${isScanning ? '' : 'min-h-[220px] flex items-center justify-center'}`}
+        className={`relative w-full max-w-md mx-auto rounded-2xl overflow-hidden bg-slate-900/5 border border-slate-200/80 ${isScanning ? '' : 'min-h-[220px]'}`}
       >
+        {/* Wadah milik html5-qrcode: pustaka itu mengosongkan isinya
+            (innerHTML = ""), jadi React tidak boleh menaruh anak apa pun di
+            sini. Bila ada, React gagal removeChild dan halaman crash. */}
+        <div id={elementId} className="w-full" />
         {!isScanning && (
-          <div className="text-center text-slate-400 p-6">
-            <Camera className="w-10 h-10 mx-auto mb-2 text-slate-300" />
-            <p className="text-xs font-medium">Kamera belum aktif</p>
+          <div className="absolute inset-0 flex items-center justify-center text-center text-slate-400 p-6 pointer-events-none">
+            <div>
+              <Camera className="w-10 h-10 mx-auto mb-2 text-slate-300" />
+              <p className="text-xs font-medium">{isStarting ? 'Membuka kamera...' : 'Kamera belum aktif'}</p>
+            </div>
           </div>
         )}
       </div>
