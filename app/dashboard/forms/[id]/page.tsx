@@ -14,6 +14,7 @@ import { useConfirm } from '@/components/providers/ConfirmProvider';
 import ImageUploadPicker from '@/components/dashboard/ImageUploadPicker';
 import ImageCropperModal from '@/components/dashboard/ImageCropperModal';
 import { resolveMediaUrl } from '@/lib/imageUtils';
+import { toAbsoluteMediaUrl } from '@/lib/absoluteUrl';
 import { PageHeader } from '@/components/ui/PageHeader';
 import SuccessPageFields, { type SuccessPageValue } from '@/components/form/SuccessPageFields';
 
@@ -435,6 +436,14 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
     }
   };
 
+  /** Nilai sel ekspor; berkas ditulis sebagai URL lengkap agar bisa diklik dari Excel. */
+  const exportCellValue = (f: any, r: any) => {
+    const v = r.data?.[f.id] ?? r.data?.[String(f.id)];
+    if (Array.isArray(v)) return v.join('; ');
+    if (f.type === 'file' && typeof v === 'string' && v) return toAbsoluteMediaUrl(v) ?? v;
+    return v ?? '';
+  };
+
   const exportExcel = async () => {
     if (respTotal === 0 && responses.length === 0) {
       toast.error('Tidak ada data untuk diekspor');
@@ -453,10 +462,7 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
         r.id,
         new Date(r.created_at).toLocaleString('id-ID'),
         ...(hasEmail ? [r.email || ''] : []),
-        ...answerFields.map((f: any) => {
-          const v = r.data?.[f.id] ?? r.data?.[String(f.id)];
-          return Array.isArray(v) ? v.join('; ') : (v ?? '');
-        }),
+        ...answerFields.map((f: any) => exportCellValue(f, r)),
       ]);
 
       const ws = XLSX.utils.aoa_to_sheet([header, ...rows]);
@@ -497,10 +503,7 @@ export default function FormDetailPage({ params }: { params: Promise<{ id: strin
       r.id,
       new Date(r.created_at).toLocaleString('id-ID'),
       ...(hasEmail ? [r.email || ''] : []),
-      ...answerFields.map((f: any) => {
-        const v = r.data?.[f.id] ?? r.data?.[String(f.id)];
-        return Array.isArray(v) ? v.join('; ') : (v ?? '');
-      }),
+      ...answerFields.map((f: any) => exportCellValue(f, r)),
     ]);
     const csv = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\n');
     const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8' });
