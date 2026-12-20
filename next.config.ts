@@ -110,20 +110,17 @@ const nextConfig: NextConfig = {
           { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
-          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(self), interest-cohort=()' },
+          // camera=(self) berlaku di semua halaman: Permissions-Policy melekat pada
+          // dokumen pertama yang dimuat, dan navigasi klien Next (Link/router.push)
+          // tidak memuat ulang dokumen. Bila hanya diizinkan di halaman presensi,
+          // panitia yang masuk dari /dashboard lalu klik menu Presensi langsung
+          // ditolak browser ("Izin kamera ditolak") tanpa pernah ditanya.
+          // Tetap aman: hanya skrip origin sendiri, dan browser tetap meminta izin.
+          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(self), interest-cohort=()' },
           { key: 'X-DNS-Prefetch-Control', value: 'on' },
           { key: 'Content-Security-Policy', value: csp },
         ],
       },
-      // Kamera hanya dibuka untuk pemindai QR presensi (dashboard & kamera
-      // publik petugas). Aturan ini harus di bawah aturan umum di atas:
-      // header dengan kunci sama yang terakhir cocok akan menimpa.
-      ...['/dashboard/presensi/:path*', '/presensi/kamera/:path*'].map((source) => ({
-        source,
-        headers: [
-          { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=(self), interest-cohort=()' },
-        ],
-      })),
     ];
   },
   async rewrites() {
