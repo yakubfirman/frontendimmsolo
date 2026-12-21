@@ -133,7 +133,10 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
-    const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://127.0.0.1:8010';
+    const backendUrl =
+      process.env.IMMSOLO_BACKEND_INTERNAL_URL ||
+      process.env.NEXT_PUBLIC_BACKEND_URL ||
+      'http://127.0.0.1:8010';
     return [
       {
         source: '/api/:path*',
