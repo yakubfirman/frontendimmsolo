@@ -158,4 +158,9 @@ export default withSentryConfig(nextConfig, {
   silent: true,
   org: "immsolo",
   project: "frontend",
+  // Jangan generate source map saat build bila SENTRY_AUTH_TOKEN tidak diset
+  // (di hosting cPanel RAM terbatas, source-map webpack membuat build OOM & cache membengkak).
+  sourcemaps: {
+    disable: !process.env.SENTRY_AUTH_TOKEN,
+  },
 });
