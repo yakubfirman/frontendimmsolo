@@ -40,3 +40,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Berkas Passenger di server cPanel (log galat & folder restart.txt)
+stderr.log
+/tmp/

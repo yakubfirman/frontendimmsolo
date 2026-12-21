@@ -133,7 +133,10 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
-    const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || 'http://127.0.0.1:8010';
+    const backendUrl =
+      process.env.IMMSOLO_BACKEND_INTERNAL_URL ||
+      process.env.NEXT_PUBLIC_BACKEND_URL ||
+      'http://127.0.0.1:8010';
     return [
       {
         source: '/api/:path*',
@@ -155,4 +158,9 @@ export default withSentryConfig(nextConfig, {
   silent: true,
   org: "immsolo",
   project: "frontend",
+  // Jangan generate source map saat build bila SENTRY_AUTH_TOKEN tidak diset
+  // (di hosting cPanel RAM terbatas, source-map webpack membuat build OOM & cache membengkak).
+  sourcemaps: {
+    disable: !process.env.SENTRY_AUTH_TOKEN,
+  },
 });
