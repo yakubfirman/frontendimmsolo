@@ -9,9 +9,12 @@ import { Card, CardContent } from '@/components/ui/Card';
 import { ArrowLeft, Save, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
+import { useAuth } from '@/hooks/useAuth';
 
 export default function EditUser({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter();
+  const { user } = useAuth();
+  const isSuperAdmin = user?.roles?.some((role) => role.name === 'super-admin') ?? false;
   const unwrappedParams = use(params);
   const id = unwrappedParams.id;
   
@@ -24,6 +27,7 @@ export default function EditUser({ params }: { params: Promise<{ id: string }> }
     email: '',
     password: '',
     role: 'komisariat',
+    satukader_access_enabled: false,
   });
 
   useEffect(() => {
@@ -44,6 +48,7 @@ export default function EditUser({ params }: { params: Promise<{ id: string }> }
           email: data.email || '',
           password: '',
           role: data.roles?.[0]?.name || 'komisariat',
+          satukader_access_enabled: data.satukader_access_enabled ?? false,
         });
       } catch (err: any) {
         console.error(err);
@@ -58,7 +63,12 @@ export default function EditUser({ params }: { params: Promise<{ id: string }> }
   }, [id, router]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const target = e.target;
+    const value = target instanceof HTMLInputElement && target.type === 'checkbox'
+      ? target.checked
+      : target.value;
+
+    setFormData({ ...formData, [target.name]: value });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -66,10 +76,12 @@ export default function EditUser({ params }: { params: Promise<{ id: string }> }
     setIsLoading(true);
     
     // Only send password if it's not empty
-    const payload = { ...formData };
-    if (!payload.password) {
-      delete (payload as any).password;
-    }
+    const { password, satukader_access_enabled, ...userData } = formData;
+    const payload = {
+      ...userData,
+      ...(password ? { password } : {}),
+      ...(isSuperAdmin ? { satukader_access_enabled } : {}),
+    };
     
     try {
       await api.put(`/users/${id}`, payload);
@@ -188,6 +200,26 @@ export default function EditUser({ params }: { params: Promise<{ id: string }> }
                 )}
               </select>
             </div>
+
+            {isSuperAdmin && (
+              <div className="border-t border-[#0f172a]/5 pt-4">
+                <label className="flex min-h-11 cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    name="satukader_access_enabled"
+                    checked={formData.satukader_access_enabled}
+                    onChange={handleChange}
+                    className="mt-1 h-4 w-4 accent-[#c20000]"
+                  />
+                  <span className="space-y-1">
+                    <span className="block text-sm font-semibold text-[#0f172a]/90">Izinkan akses SatuKader</span>
+                    <span className="block text-xs leading-relaxed text-[#0f172a]/60">
+                      Berlaku untuk semua role IMMSolo. Akun juga harus berstatus aktif.
+                    </span>
+                  </span>
+                </label>
+              </div>
+            )}
 
             <div className="flex justify-end gap-3 pt-4 border-t border-[#0f172a]/5">
               <Link href="/dashboard/users">
