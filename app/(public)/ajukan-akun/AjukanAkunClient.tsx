@@ -10,12 +10,11 @@ import toast from 'react-hot-toast';
 import { getApiBase, normalizeSettings } from '@/lib/settings';
 
 export default function AjukanAkunClient() {
-  const [formData, setFormData] = useState({ name: '', email: '', password: '', passwordConfirm: '', requested_role: 'komisariat', reason: '' });
-  const [submittedData, setSubmittedData] = useState({ name: '', email: '', requested_role: 'komisariat' });
+  const [formData, setFormData] = useState({ name: '', username: '', email: '', password: '', passwordConfirm: '', requested_role: 'komisariat', reason: '' });
+  const [submittedData, setSubmittedData] = useState<{ name: string; email: string; requested_role: string; komisariat_id: number | null }>({ name: '', email: '', requested_role: 'komisariat', komisariat_id: null });
   const [isLoading, setIsLoading] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
   const [adminWa, setAdminWa] = useState('6282226252923');
-
   useEffect(() => {
     axios.get(`${getApiBase()}/settings`)
       .then((res) => {
@@ -27,6 +26,7 @@ export default function AjukanAkunClient() {
         }
       })
       .catch(() => {});
+
   }, []);
   
   // Real-time validation state
@@ -34,7 +34,10 @@ export default function AjukanAkunClient() {
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
-    const newData = { ...formData, [name]: value };
+    const newData = {
+      ...formData,
+      [name]: value,
+    };
     setFormData(newData);
     
     // Clear error for this field when typing
@@ -79,8 +82,9 @@ export default function AjukanAkunClient() {
     setIsLoading(true);
     try {
       const base = getApiBase();
-      await axios.post(`${base}/account-requests`, {
+      const response = await axios.post(`${base}/account-requests`, {
         name: formData.name,
+        username: formData.username,
         email: formData.email,
         password: formData.password,
         requested_role: formData.requested_role,
@@ -90,6 +94,7 @@ export default function AjukanAkunClient() {
         name: formData.name,
         email: formData.email,
         requested_role: formData.requested_role,
+        komisariat_id: response.data?.data?.komisariat_id ?? null,
       });
       setIsSuccess(true);
     } catch (err: any) {
@@ -107,6 +112,7 @@ export default function AjukanAkunClient() {
     const roleLabels: Record<string, string> = {
       komisariat: 'Komisariat (Kontributor Lokal)',
       bidang: 'Bidang (Cabang)',
+      upp: 'UPP (Cabang)',
       admin: 'Admin',
     };
     const roleText = roleLabels[submittedData.requested_role] || submittedData.requested_role;
@@ -125,6 +131,11 @@ export default function AjukanAkunClient() {
             <p className="text-sm text-slate-600 leading-relaxed mb-6">
               Pengajuan akun Anda sudah diterima dan menunggu persetujuan Super Admin. Anda dapat mengonfirmasi langsung ke Admin agar akun lebih cepat diverifikasi.
             </p>
+            {submittedData.requested_role === 'komisariat' && submittedData.komisariat_id && (
+              <p className="text-sm text-slate-700 mb-6">
+                ID Komisariat: <strong className="font-mono">{submittedData.komisariat_id}</strong>
+              </p>
+            )}
             <div className="space-y-3">
               <Button
                 asChild
@@ -174,6 +185,10 @@ export default function AjukanAkunClient() {
                 <input id="ajnama" type="text" name="name" autoComplete="name" required value={formData.name} onChange={handleChange} placeholder="Nama lengkap" className={inputClass} />
               </div>
               <div>
+                <label htmlFor="ajusername" className="block text-sm font-semibold text-[#0f172a] mb-1">Username</label>
+                <input id="ajusername" type="text" name="username" autoComplete="username" minLength={3} maxLength={60} pattern="[A-Za-z0-9_-]+" required value={formData.username} onChange={handleChange} placeholder="nama_pengguna" className={inputClass} />
+              </div>
+              <div>
                 <label htmlFor="ajemail" className="block text-sm font-semibold text-[#0f172a] mb-1">Email</label>
                 <input id="ajemail" type="email" name="email" autoComplete="email" required value={formData.email} onChange={handleChange} placeholder="email@contoh.id" className={inputClass} />
               </div>
@@ -195,9 +210,14 @@ export default function AjukanAkunClient() {
                 <select id="ajrole" name="requested_role" value={formData.requested_role} onChange={handleChange} className={inputClass}>
                   <option value="komisariat">Komisariat (Kontributor Lokal)</option>
                   <option value="bidang">Bidang (Cabang)</option>
+                  <option value="upp">UPP (Cabang)</option>
                   <option value="admin">Admin</option>
                 </select>
-                <p className="text-xs text-slate-400 mt-1">Keputusan akhir tetap di tangan Super Admin.</p>
+                <p className="text-xs text-slate-400 mt-1">
+                  {formData.requested_role === 'komisariat'
+                    ? 'ID Komisariat 8 digit dibuat otomatis saat pengajuan.'
+                    : 'Keputusan akhir tetap di tangan Super Admin.'}
+                </p>
               </div>
               <div>
                 <label htmlFor="ajalasan" className="block text-sm font-semibold text-[#0f172a] mb-1">Alasan / Keterangan <span className="text-slate-400 font-normal">(opsional)</span></label>

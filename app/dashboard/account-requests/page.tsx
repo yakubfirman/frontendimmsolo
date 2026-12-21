@@ -10,7 +10,6 @@ import { useConfirm } from '@/components/providers/ConfirmProvider';
 import { PageHeader } from '@/components/ui/PageHeader';
 
 type StatusFilter = 'pending' | 'approved' | 'rejected';
-
 export default function AccountRequestsPage() {
   const { confirm } = useConfirm();
   const [requests, setRequests] = useState<any[]>([]);
@@ -22,6 +21,7 @@ export default function AccountRequestsPage() {
   const [counts, setCounts] = useState({ pending: 0, approved: 0, rejected: 0 });
   const [approveId, setApproveId] = useState<number | null>(null);
   const [approveRole, setApproveRole] = useState('komisariat');
+  const [approveKomisariatCode, setApproveKomisariatCode] = useState<number | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   const fetchRequests = useCallback(async (status = filter, page = currentPage) => {
@@ -66,7 +66,6 @@ export default function AccountRequestsPage() {
   useEffect(() => {
     fetchCounts();
   }, [fetchCounts]);
-
   const changeFilter = (s: StatusFilter) => {
     setFilter(s);
     setCurrentPage(1);
@@ -75,14 +74,16 @@ export default function AccountRequestsPage() {
   const openApprove = (item: any) => {
     setApproveId(item.id);
     setApproveRole(item.requested_role || 'komisariat');
+    setApproveKomisariatCode(item.komisariat_id ?? null);
   };
 
   const handleApprove = async () => {
     if (!approveId) return;
     setIsSaving(true);
     try {
-      await api.post(`/account-requests/${approveId}/approve`, { role: approveRole });
-      toast.success('Akun disetujui dan sudah aktif');
+      const response = await api.post(`/account-requests/${approveId}/approve`, { role: approveRole });
+      const komisariatId = response.data?.data?.komisariat_id;
+      toast.success(komisariatId ? `Akun disetujui. ID Komisariat: ${komisariatId}` : 'Akun disetujui dan sudah aktif');
       setApproveId(null);
       fetchRequests();
       fetchCounts();
@@ -185,7 +186,12 @@ export default function AccountRequestsPage() {
                     <div className="text-slate-500 text-xs mt-0.5">{r.email}</div>
                     <div className="text-slate-400 text-[11px] font-mono mt-0.5">{new Date(r.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
                   </td>
-                  <td className="p-4"><span className="capitalize text-slate-700 font-semibold text-xs bg-slate-100 px-2 py-0.5 rounded-md">{r.requested_role}</span></td>
+                  <td className="p-4">
+                    <span className="capitalize text-slate-700 font-semibold text-xs bg-slate-100 px-2 py-0.5 rounded-md">{r.requested_role}</span>
+                    {r.requested_role === 'komisariat' && r.komisariat_id && (
+                      <div className="text-xs text-slate-500 mt-1.5 font-mono">ID {r.komisariat_id}</div>
+                    )}
+                  </td>
                   <td className="p-4"><span className="text-slate-600 text-xs line-clamp-2 max-w-xs block leading-relaxed">{r.reason || '-'}</span></td>
                   <td className="p-4 text-center">{statusBadge(r.status)}</td>
                   <td className="p-4 pr-6">
@@ -226,8 +232,16 @@ export default function AccountRequestsPage() {
               className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#c20000] focus:ring-2 focus:ring-[#c20000]/20 transition-all shadow-2xs cursor-pointer">
               <option value="komisariat">Komisariat (Kontributor Lokal)</option>
               <option value="bidang">Bidang (Cabang)</option>
+              <option value="upp">UPP (Cabang)</option>
               <option value="admin">Admin</option>
             </select>
+            {approveRole === 'komisariat' && (
+              <p className="mt-3 text-xs text-slate-500">
+                {approveKomisariatCode
+                  ? `ID Komisariat ${approveKomisariatCode} akan digunakan untuk akun ini.`
+                  : 'ID Komisariat akan dibuat otomatis saat akun disetujui.'}
+              </p>
+            )}
             <div className="flex justify-end gap-2.5 mt-6 pt-4 border-t border-slate-100">
               <Button variant="outline" onClick={() => setApproveId(null)} className="rounded-xl h-10 px-4 text-xs font-semibold border-slate-200 hover:bg-slate-50">Batal</Button>
               <Button onClick={handleApprove} disabled={isSaving} className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl h-10 px-4 text-xs font-bold shadow-xs transition-all hover:scale-[1.02] active:scale-[0.98]">

@@ -36,7 +36,8 @@ export default function CreateUser() {
   }, []);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+    const { name, value } = e.target;
+    setFormData({ ...formData, [name]: value });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -44,8 +45,9 @@ export default function CreateUser() {
     setIsLoading(true);
     
     try {
-      await api.post('/users', formData);
-      toast.success('Pengguna berhasil ditambahkan');
+      const response = await api.post('/users', formData);
+      const komisariatId = response.data?.data?.komisariat_id;
+      toast.success(komisariatId ? `Pengguna dibuat. ID Komisariat: ${komisariatId}` : 'Pengguna berhasil ditambahkan');
       router.push('/dashboard/users');
     } catch (error: any) {
       console.error(error);
@@ -148,11 +150,15 @@ export default function CreateUser() {
                   <>
                     <option value="komisariat">Komisariat (Kontributor Lokal)</option>
                     <option value="bidang">Bidang (Cabang)</option>
+                    <option value="upp">UPP (Cabang)</option>
                     <option value="admin">Admin (Pengelola Konten)</option>
                     <option value="super-admin">Super Admin (Akses Penuh)</option>
                   </>
                 )}
               </select>
+              {formData.role === 'komisariat' && (
+                <p className="text-xs text-slate-500">ID Komisariat 8 digit akan dibuat otomatis untuk akun ini.</p>
+              )}
             </div>
 
             <div className="flex justify-end gap-3 pt-4 border-t border-[#0f172a]/5">
