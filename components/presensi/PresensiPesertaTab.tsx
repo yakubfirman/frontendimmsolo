@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import axios from 'axios';
 import { useDebounce } from 'use-debounce';
 import toast from 'react-hot-toast';
-import { Download, Loader2, Plus, Search, Trash2, Upload, UserPlus, Users } from 'lucide-react';
+import { AlertTriangle, Download, Loader2, Plus, RefreshCw, Search, Trash2, Upload, UserPlus, Users } from 'lucide-react';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 import { PaginationControls } from '@/components/ui/PaginationControls';
@@ -41,33 +42,55 @@ export function PresensiPesertaTab({ presensi, sesis, sesiId, onSesiChange, onCh
   const [showExport, setShowExport] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
 
-  const fetchPeserta = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const res = await api.get(`/presensi/${presensi.id}/peserta`, {
-        params: {
-          page,
-          per_page: PER_PAGE,
-          search: debouncedSearch || undefined,
-          status: status === 'all' ? undefined : status,
-          sesi_id: sesiId ?? undefined,
-        },
-      });
-      const payload = res.data.data;
-      setItems(payload.data || []);
-      setLastPage(payload.last_page || 1);
-      setTotal(payload.total || 0);
-    } catch (error) {
-      toast.error(apiErrorMessage(error, 'Gagal memuat daftar peserta'));
-    } finally {
-      setIsLoading(false);
-    }
-  }, [presensi.id, page, debouncedSearch, status, sesiId]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  useEffect(() => { void fetchPeserta(); }, [fetchPeserta]);
-  useEffect(() => { setPage(1); }, [debouncedSearch, status, sesiId]);
+  // Pencarian/filter berubah → kembali ke halaman 1 pada render yang sama, agar
+  // tidak terkirim dua request (halaman lama + halaman 1) yang saling menimpa.
+  const filterKey = `${debouncedSearch}|${status}|${sesiId ?? ''}`;
+  const [pageFilterKey, setPageFilterKey] = useState(filterKey);
+  if (pageFilterKey !== filterKey) {
+    setPageFilterKey(filterKey);
+    setPage(1);
+  }
 
-  const refresh = () => { void fetchPeserta(); onChanged(); };
+  useEffect(() => {
+    // Request lama dibatalkan saat filter/halaman berubah, sehingga hanya
+    // jawaban terbaru yang ditampilkan (jawaban lambat tidak menimpa hasil).
+    const controller = new AbortController();
+    const load = async () => {
+      setIsLoading(true);
+      setLoadError(null);
+      try {
+        const res = await api.get(`/presensi/${presensi.id}/peserta`, {
+          signal: controller.signal,
+          params: {
+            page,
+            per_page: PER_PAGE,
+            search: debouncedSearch || undefined,
+            status: status === 'all' ? undefined : status,
+            sesi_id: sesiId ?? undefined,
+          },
+        });
+        const payload = res.data.data;
+        setItems(payload.data || []);
+        setLastPage(payload.last_page || 1);
+        setTotal(payload.total || 0);
+      } catch (error) {
+        if (axios.isCancel(error)) return;
+        const message = apiErrorMessage(error, 'Gagal memuat daftar peserta. Periksa koneksi internet lalu coba lagi.');
+        setLoadError(message);
+        toast.error(message, { id: 'presensi-peserta-load' });
+      } finally {
+        if (!controller.signal.aborted) setIsLoading(false);
+      }
+    };
+    void load();
+    return () => controller.abort();
+  }, [presensi.id, page, debouncedSearch, status, sesiId, reloadKey]);
+
+  const reload = () => setReloadKey((k) => k + 1);
+  const refresh = () => { reload(); onChanged(); };
 
   const handleMark = async (peserta: PresensiPeserta, newStatus: PresensiKehadiranStatus) => {
     setMarkingId(peserta.id);
@@ -156,6 +179,20 @@ export function PresensiPesertaTab({ presensi, sesis, sesiId, onSesiChange, onCh
                     <span className="text-sm font-medium text-slate-500">Memuat peserta...</span>
                   </td>
                 </tr>
+              ) : loadError ? (
+                <tr>
+                  <td colSpan={6} className="py-14 text-center">
+                    <div className="flex flex-col items-center justify-center">
+                      <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-100 flex items-center justify-center mb-3 text-amber-500">
+                        <AlertTriangle className="w-6 h-6" />
+                      </div>
+                      <p className="text-sm font-semibold text-slate-700">{loadError}</p>
+                      <Button onClick={reload} variant="outline" className="mt-3 h-9 px-4 rounded-xl text-xs font-semibold border-slate-200">
+                        <RefreshCw className="w-4 h-4 mr-1.5" /> Coba lagi
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
               ) : items.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-16 text-center">
@@ -225,7 +262,9 @@ export function PresensiPesertaTab({ presensi, sesis, sesiId, onSesiChange, onCh
             </tbody>
           </table>
         </div>
-        <PaginationControls currentPage={page} totalPages={lastPage} totalItems={total} pageSize={PER_PAGE} unit="peserta" onPageChange={setPage} />
+        {!loadError && (
+          <PaginationControls currentPage={page} totalPages={lastPage} totalItems={total} pageSize={PER_PAGE} unit="peserta" onPageChange={setPage} />
+        )}
       </div>
 
       {showImport && (
