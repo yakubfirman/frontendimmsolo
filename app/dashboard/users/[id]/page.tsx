@@ -21,6 +21,7 @@ export default function EditUser({ params }: { params: Promise<{ id: string }> }
   const [isLoading, setIsLoading] = useState(false);
   const [isFetching, setIsFetching] = useState(true);
   const [availableRoles, setAvailableRoles] = useState<any[]>([]);
+  const [komisariatId, setKomisariatId] = useState<number | null>(null);
   const [formData, setFormData] = useState({
     name: '',
     username: '',
@@ -41,6 +42,7 @@ export default function EditUser({ params }: { params: Promise<{ id: string }> }
         if (rolesRes?.data?.data?.roles) {
           setAvailableRoles(rolesRes.data.data.roles);
         }
+        setKomisariatId(data.komisariat_id ?? null);
         
         setFormData({
           name: data.name || '',
@@ -68,7 +70,10 @@ export default function EditUser({ params }: { params: Promise<{ id: string }> }
       ? target.checked
       : target.value;
 
-    setFormData({ ...formData, [target.name]: value });
+    setFormData({
+      ...formData,
+      [target.name]: value,
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -194,11 +199,19 @@ export default function EditUser({ params }: { params: Promise<{ id: string }> }
                   <>
                     <option value="komisariat">Komisariat (Kontributor Lokal)</option>
                     <option value="bidang">Bidang (Cabang)</option>
+                    <option value="upp">UPP (Cabang)</option>
                     <option value="admin">Admin (Pengelola Konten)</option>
                     <option value="super-admin">Super Admin (Akses Penuh)</option>
                   </>
                 )}
               </select>
+              {formData.role === 'komisariat' && (
+                <p className="text-xs text-slate-500">
+                  {komisariatId
+                    ? `ID Komisariat akun ini: ${komisariatId}. ID tidak dapat diubah.`
+                    : 'ID Komisariat 8 digit akan dibuat otomatis untuk akun ini.'}
+                </p>
+              )}
             </div>
 
             {isSuperAdmin && (

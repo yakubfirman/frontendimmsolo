@@ -5,10 +5,10 @@ import toast from 'react-hot-toast';
 import { Calendar, Loader2, Save, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/Button';
-import type { Event, Presensi, PresensiMode } from '@/types';
+import type { Event, Presensi, PresensiMode, PresensiSesi } from '@/types';
 import { MODE_DESC, MODE_LABEL, apiErrorMessage, inputClass, labelClass, toLocalInput } from '@/components/presensi/presensiShared';
 
-export function PresensiSettingsTab({ presensi, onSaved }: { presensi: Presensi; onSaved: () => void }) {
+export function PresensiSettingsTab({ presensi, sesis, onSaved }: { presensi: Presensi; sesis: PresensiSesi[]; onSaved: () => void }) {
   const [events, setEvents] = useState<Event[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [form, setForm] = useState({
@@ -128,9 +128,16 @@ export function PresensiSettingsTab({ presensi, onSaved }: { presensi: Presensi;
             <label className="block text-xs font-semibold text-slate-700 mb-1">Toleransi Telat (menit)</label>
             <input type="number" min={0} max={1440} className={inputClass} value={form.late_after_minutes} onChange={(e) => set('late_after_minutes', e.target.value)} placeholder="Kosongkan = tidak ada status telat" />
             <p className="text-[11px] text-slate-500 mt-1.5">
-              Check-in setelah waktu mulai <strong>sesi</strong> + toleransi ini dicatat &quot;Telat&quot;. Jadwal tiap sesi diatur di tab Sesi &amp; Tautan.
+              Check-in setelah waktu mulai <strong>sesi</strong> + toleransi ini dicatat &quot;Telat&quot;.
             </p>
           </div>
+          <p className="text-[11px] text-slate-600 bg-white border border-slate-200 rounded-xl px-3 py-2.5">
+            {sesis.length > 1 ? (
+              <>Kegiatan ini punya <strong>{sesis.length} sesi</strong>. Scan dan check-in mengikuti jadwal <strong>masing-masing sesi</strong>, jadi atur jam tiap sesi di tab Sesi &amp; Tautan. Jadwal di sini hanya sebagai keterangan kegiatan.</>
+            ) : (
+              <>Jadwal ini otomatis dipakai juga untuk <strong>{sesis[0]?.name ?? 'Sesi 1'}</strong>. Scan dan check-in dibuka 30 menit sebelum waktu mulai dan ditutup setelah waktu selesai.</>
+            )}
+          </p>
         </div>
       </div>
 
