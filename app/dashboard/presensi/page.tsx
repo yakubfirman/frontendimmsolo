@@ -15,6 +15,7 @@ import {
   ToggleLeft,
   ToggleRight,
   Users,
+  UserCheck,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useConfirm } from '@/components/providers/ConfirmProvider';
@@ -25,10 +26,15 @@ import { useDebounce } from 'use-debounce';
 import { PaginationControls } from '@/components/ui/PaginationControls';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { MODE_LABEL } from '@/components/presensi/presensiShared';
+import TransferOwnershipModal from '@/components/ui/TransferOwnershipModal';
+import { useAuth } from '@/hooks/useAuth';
 
 
 export default function PresensiManagement() {
   const { confirm } = useConfirm();
+  const { user } = useAuth();
+  const isSuperAdmin = user?.roles?.some((r) => r.name === 'super-admin');
+  const [transferItem, setTransferItem] = useState<Presensi | null>(null);
   const [items, setItems] = useState<Presensi[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -197,6 +203,11 @@ export default function PresensiManagement() {
                         <button onClick={() => handleToggle(item)} title={item.is_open ? 'Tutup' : 'Buka'} className={`h-9 w-9 inline-flex items-center justify-center rounded-xl transition-colors ${item.is_open ? 'text-amber-600 bg-amber-50 hover:bg-amber-100' : 'text-emerald-600 bg-emerald-50 hover:bg-emerald-100'}`}>
                           {item.is_open ? <ToggleRight className="w-4 h-4" /> : <ToggleLeft className="w-4 h-4" />}
                         </button>
+                        {isSuperAdmin && (
+                          <button onClick={() => setTransferItem(item)} title="Transfer Pemilik" className="h-9 w-9 inline-flex items-center justify-center text-purple-600 hover:text-purple-700 bg-purple-50 hover:bg-purple-100 rounded-xl transition-colors">
+                            <UserCheck className="w-4 h-4" />
+                          </button>
+                        )}
                         <button onClick={() => handleDelete(item.id)} title="Hapus" className="h-9 w-9 inline-flex items-center justify-center text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 rounded-xl transition-colors">
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -251,6 +262,25 @@ export default function PresensiManagement() {
           onPageChange={setCurrentPage}
         />
       </div>
+
+      {/* Modal Transfer Pemilik (sama seperti Formulir Online) */}
+      {transferItem && (
+        <TransferOwnershipModal
+          isOpen={!!transferItem}
+          onClose={() => setTransferItem(null)}
+          itemTitle={transferItem.title}
+          currentOwnerName={transferItem.user?.name}
+          onTransfer={async (newUserId) => {
+            // title & mode wajib di endpoint update; dikirim apa adanya agar tidak berubah.
+            await api.put(`/presensi/${transferItem.id}`, {
+              user_id: newUserId,
+              title: transferItem.title,
+              mode: transferItem.mode,
+            });
+            fetchItems();
+          }}
+        />
+      )}
     </div>
   );
 }
