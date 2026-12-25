@@ -129,6 +129,7 @@ export default function UsersManagement() {
     'manage-audit-logs': 'Log Aktivitas',
     'manage-messages': 'Kotak Masuk',
     'manage-forms': 'Formulir Pendaftaran',
+    'manage-presensi': 'Presensi Kegiatan',
     'manage-announcements': 'Pengumuman Internal',
   };
 

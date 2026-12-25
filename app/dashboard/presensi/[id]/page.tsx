@@ -138,6 +138,15 @@ export default function PresensiDetailPage({ params }: { params: Promise<{ id: s
           </span>
         </div>
       )}
+      {presensi.is_open && sesis.length > 0 && sesis.every((s) => !s.is_open) && (
+        <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl px-5 py-3.5 text-xs font-medium flex items-start gap-2.5">
+          <Lock className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>
+            Presensi sudah dibuka, tetapi <strong>semua sesi masih ditutup</strong> sehingga scan dan check-in tetap ditolak.
+            Buka sesi yang sedang berlangsung di tab <strong>Sesi &amp; Tautan</strong>.
+          </span>
+        </div>
+      )}
 
       {/* Statistik */}
       {shownStats && (
@@ -208,7 +217,7 @@ export default function PresensiDetailPage({ params }: { params: Promise<{ id: s
       {currentTab === 'kehadiran' && <PresensiKehadiranTab presensi={presensi} sesis={sesis} onChanged={fetchDetail} />}
       {currentTab === 'riwayat' && <PresensiRiwayatTab presensi={presensi} sesis={sesis} />}
       {currentTab === 'form' && <PresensiFormFieldsTab presensi={presensi} onSaved={fetchDetail} />}
-      {currentTab === 'settings' && <PresensiSettingsTab presensi={presensi} onSaved={fetchDetail} />}
+      {currentTab === 'settings' && <PresensiSettingsTab presensi={presensi} sesis={sesis} onSaved={fetchDetail} />}
     </div>
   );
 }
